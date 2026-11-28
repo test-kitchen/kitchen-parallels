@@ -157,29 +157,17 @@ the connection, re-establish the tunnel to that clone and rerun the failed
 command. `kitchen destroy` also works after a failed WinRM connection. Close
 the tunnel once the clone is destroyed.
 
-### Live Windows CI
+### Run the live smoke locally
 
-The live job needs an isolated Apple silicon macOS runner with Parallels
-installed and the label `kitchen-parallels-winrm` in the
-`kitchen-windows-winrm` runner group. Restrict the group to this repository
-and its live workflow on trusted branches. Configure the `windows-winrm-ci`
-environment for the trusted
-branches and set the repository variable `KITCHEN_WINDOWS_CI_ENABLED=true`
-after the runner and environment are ready. Eligible runs fail at the hosted
-configuration check if the variable is missing or disabled.
-
-The live smoke runs on pushes to `main` that change the Windows example,
-driver, runtime dependencies or live workflow. For a pull request, use
-**Run workflow** on the trusted `codex/parallels-winrm` branch. While the
-workflow is being introduced, a matching push to that branch with
-`[winrm-smoke]` in its head commit message also opts in. The portable WinRM
-checks run automatically on pull requests.
+GitHub CI runs simulated WinRM lifecycle checks and validates the Windows
+example on hosted Ubuntu. Run the real guest smoke on an Apple silicon Mac
+with Parallels Desktop installed.
 
 Set environment variables `KITCHEN_WINDOWS_BOX_URL` and
 `KITCHEN_WINDOWS_BOX_SHA256` to a trusted archive and its independently
 verified SHA-256. The script checks the archive before passing it to Kitchen,
 checks the Windows ARM64 architecture in PowerShell, and destroys the guest
-after either outcome. Keep the runner isolated from production networks and
+after either outcome. Keep the smoke host isolated from production networks and
 credentials.
 
 The Vagrant Cloud candidate is the
@@ -187,14 +175,19 @@ The Vagrant Cloud candidate is the
 
 The catalogue supplies no checksum. Use a separately authenticated digest
 and confirm the image's WinRM certificate mapping and SSH configuration
-before enabling this job. Provide the SSH username and independently
+before running the script. Provide the SSH username and independently
 verified server public key as environment variables
 `KITCHEN_SSH_USERNAME` and `KITCHEN_SSH_HOST_PUBLIC_KEY`. Provide the
-client certificate, client key, server CA and SSH private key as environment
-secrets `KITCHEN_WINRM_CLIENT_CERT_PEM`, `KITCHEN_WINRM_CLIENT_KEY_PEM`,
+client certificate, client key, server CA and SSH private key via
+`KITCHEN_WINRM_CLIENT_CERT_PEM`, `KITCHEN_WINRM_CLIENT_KEY_PEM`,
 `KITCHEN_WINRM_CA_PEM` and `KITCHEN_SSH_KEY_PEM`. The negative check
 requires WinRM to fail with the tunnel closed before retrying with the
 verified SSH tunnel.
+
+```sh
+BUNDLE_WITHOUT=development:smoke bundle install
+BUNDLE_WITHOUT=development:smoke bash examples/windows/ci-smoke.sh
+```
 
 ## VM networking
 
