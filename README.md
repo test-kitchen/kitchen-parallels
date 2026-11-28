@@ -165,7 +165,8 @@ installed and the label `kitchen-parallels-winrm` in the
 and its live workflow on trusted branches. Configure the `windows-winrm-ci`
 environment for the trusted
 branches and set the repository variable `KITCHEN_WINDOWS_CI_ENABLED=true`
-after the runner and environment are ready.
+after the runner and environment are ready. Eligible runs fail at the hosted
+configuration check if the variable is missing or disabled.
 
 The live smoke runs on pushes to `main` that change the Windows example,
 driver, runtime dependencies or live workflow. For a pull request, use

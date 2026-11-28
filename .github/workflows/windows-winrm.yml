@@ -20,14 +20,31 @@ permissions:
   contents: read
 
 jobs:
-  smoke:
+  runner-config:
     if: >-
-      vars.KITCHEN_WINDOWS_CI_ENABLED == 'true' &&
       github.repository == 'test-kitchen/kitchen-parallels' &&
       (github.ref == 'refs/heads/main' ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/parallels-winrm') ||
        (github.event_name == 'push' && github.ref == 'refs/heads/codex/parallels-winrm' &&
         contains(github.event.head_commit.message, '[winrm-smoke]')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require a configured Parallels runner
+        env:
+          RUNNER_CONFIGURED: ${{ vars.KITCHEN_WINDOWS_CI_ENABLED }}
+        run: |
+          if [[ "$RUNNER_CONFIGURED" != true ]]; then
+            echo "::error::Configure an isolated Apple silicon Parallels runner before enabling live WinRM."
+            echo "Add the kitchen-parallels-winrm label in the kitchen-windows-winrm runner group."
+            echo "Restrict the group and windows-winrm-ci environment to trusted refs."
+            echo "Provide the pinned box URL and SHA-256, WinRM certificates, and SSH credentials."
+            echo "Set the repository variable KITCHEN_WINDOWS_CI_ENABLED=true once setup is complete."
+            exit 1
+          fi
+
+  smoke:
+    needs: runner-config
     environment: windows-winrm-ci
     timeout-minutes: 90
     strategy:
