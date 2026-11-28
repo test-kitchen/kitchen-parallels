@@ -162,10 +162,17 @@ the tunnel once the clone is destroyed.
 The live job needs an isolated Apple silicon macOS runner with Parallels
 installed and the label `kitchen-parallels-winrm` in the
 `kitchen-windows-winrm` runner group. Restrict the group to this repository
-and its live workflow on trusted branches. The workflow does not run on pull
-requests. Configure the `windows-winrm-ci` environment for the trusted
+and its live workflow on trusted branches. Configure the `windows-winrm-ci`
+environment for the trusted
 branches and set the repository variable `KITCHEN_WINDOWS_CI_ENABLED=true`
 after the runner and environment are ready.
+
+The live smoke runs on pushes to `main` that change the Windows example,
+driver, runtime dependencies or live workflow. For a pull request, use
+**Run workflow** on the trusted `codex/parallels-winrm` branch. While the
+workflow is being introduced, a matching push to that branch with
+`[winrm-smoke]` in its head commit message also opts in. The portable WinRM
+checks run automatically on pull requests.
 
 Set environment variables `KITCHEN_WINDOWS_BOX_URL` and
 `KITCHEN_WINDOWS_BOX_SHA256` to a trusted archive and its independently
