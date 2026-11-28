@@ -31,6 +31,7 @@ cleanup() {
   result=$?
   trap - EXIT
   cleanup_failed=0
+  rm -f -- "$scratch/client-key.pem" "$scratch/ssh-key"
   if [[ -d .kitchen ]] && ! bundle exec kitchen destroy; then
     echo "Guest cleanup failed. Kitchen state remains in $scratch." >&2
     cleanup_failed=1

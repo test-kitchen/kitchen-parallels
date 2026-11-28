@@ -143,19 +143,22 @@ The WinRM account needs read access to the marker in ProgramData. If your shell 
    If SSH reports that the port is occupied, use a free port and update
    `transport.port` before retrying `kitchen create`.
 
-3. Keep the tunnel open and run the following from `examples/windows`.
+3. Keep the tunnel open and run the following from `examples/windows`. Wait
+   for `kitchen create` to succeed before running converge or verify.
 
    ```sh
+   BUNDLE_GEMFILE=../../Gemfile bundle exec kitchen create
    BUNDLE_GEMFILE=../../Gemfile bundle exec kitchen converge
    BUNDLE_GEMFILE=../../Gemfile bundle exec kitchen verify
    BUNDLE_GEMFILE=../../Gemfile bundle exec kitchen destroy
    ```
 
-If creation times out before the tunnel is ready, retry `kitchen create` after
-the tunnel is up. The driver reuses the same clone. If converge or verify loses
-the connection, re-establish the tunnel to that clone and rerun the failed
-command. `kitchen destroy` also works after a failed WinRM connection. Close
-the tunnel once the clone is destroyed.
+After opening or replacing a tunnel, run `kitchen create` explicitly and wait
+for it to succeed, including when recovering from a lost connection during
+converge or verify. The driver reuses the same clone and checks its identity
+again. Resume the failed command only after that check passes.
+`kitchen destroy` also works after a failed WinRM connection. Close the tunnel
+once the clone is destroyed.
 
 ### Run the live smoke locally
 

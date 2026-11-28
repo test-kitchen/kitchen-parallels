@@ -114,12 +114,24 @@ describe "Parallels Windows instances" do
             tunnel_files = clone_files
             kitchen_instance(root).create
             kitchen_instance(root).verify
+
+            # A previous successful create must not validate a replacement tunnel.
+            other_clone_files.concat(markers)
+            tunnel_files = other_clone_files
+            previous_scripts = scripts.dup
+            failure = assert_raises(Kitchen::InstanceFailure) { kitchen_instance(root).create }
+            assert_includes failure.cause.message, "tunnel did not reach Parallels clone"
+            assert_equal previous_scripts, scripts
+
+            tunnel_files = clone_files
+            kitchen_instance(root).create
+            kitchen_instance(root).verify
           end
           kitchen_instance(root).destroy
         end
       end
 
-      assert_equal ["https://127.0.0.1:15986/wsman"] * (retry_create ? 4 : 1), endpoints
+      assert_equal ["https://127.0.0.1:15986/wsman"] * (retry_create ? 7 : 1), endpoints
       if retry_create
         assert(scripts.any? { |script| script&.include?("converged") })
         assert_includes scripts, "Write-Output 'verified'"
@@ -127,7 +139,7 @@ describe "Parallels Windows instances" do
       assert_equal(1, commands.count { |command| command[1] == "clone" })
       assert_equal([%w{prlctl delete clone}], commands.select { |command| command[1] == "delete" })
       assert_empty clone_files
-      assert_equal(retry_create ? 3 : 1, markers.uniq.size)
+      assert_equal(retry_create ? 5 : 1, markers.uniq.size)
       assert_equal [source], vms
     end
   end
