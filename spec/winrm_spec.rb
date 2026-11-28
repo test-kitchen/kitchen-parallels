@@ -65,6 +65,15 @@ describe "Parallels Windows instances" do
           else
             flunk "Unexpected guest command: #{script}"
           end
+        when %w{prlctl stop}
+          clone["status"] = "stopped"
+          if retry_create
+            process = Struct.new(:run_command).new
+            def process.error!
+              raise Mixlib::ShellOut::ShellCommandFailed, "The VM has been forcibly stopped"
+            end
+            next process
+          end
         when %w{prlctl delete}
           vms.delete(clone)
         end

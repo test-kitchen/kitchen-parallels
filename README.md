@@ -102,8 +102,10 @@ On Apple silicon, install Windows 11 Pro from the
 [Microsoft Arm64 ISO](https://www.microsoft.com/en-us/software-download/windows11arm64)
 using the Windows 11 VM profile and shared networking. Disable host folder
 sharing for the source, install Parallels Tools, and use dedicated local test
-credentials. Detach the ISO and shut Windows down before using the VM as a
-clone source. Keep the source and all private keys local.
+credentials. From an elevated Windows terminal, run
+`sc.exe config WinRM start= auto` so the listener can start during clone boot.
+Detach the ISO and shut Windows down before using the VM as a clone source.
+Keep the source and all private keys local.
 
 Use a stopped Windows 11 source VM supported by your Parallels Desktop version
 and Mac architecture, with Parallels Tools, working guest IPv4 networking and

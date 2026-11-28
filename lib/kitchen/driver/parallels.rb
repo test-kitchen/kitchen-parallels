@@ -94,7 +94,12 @@ module Kitchen
           uuid = vm.fetch("uuid")
           status = vm.fetch("status")
           if status != "stopped"
-            prlctl("stop", uuid, status == "suspended" ? "--drop-state" : "--kill")
+            begin
+              prlctl("stop", uuid, status == "suspended" ? "--drop-state" : "--kill")
+            rescue ActionFailed
+              # prlctl can report a failed command after stopping the VM.
+              raise unless find_vm(parallels_uuid: uuid)&.fetch("status") == "stopped"
+            end
           end
           prlctl("delete", uuid)
         end
