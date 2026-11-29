@@ -22,14 +22,14 @@ describe "Parallels Windows instances" do
   end
 
   it "retries a failed create on the same clone, converges, verifies and destroys it" do
-    check_winrm_lifecycle(retry_create: true)
+    check_winrm_lifecycle(retry_create: true, hostname: "::1", endpoint: "https://[::1]:15986/wsman")
   end
 
   it "destroys a clone immediately after a WinRM readiness failure" do
-    check_winrm_lifecycle(retry_create: false)
+    check_winrm_lifecycle(retry_create: false, hostname: nil, endpoint: "https://127.0.0.1:15986/wsman")
   end
 
-  def check_winrm_lifecycle(retry_create:)
+  def check_winrm_lifecycle(retry_create:, hostname:, endpoint:)
     Dir.mktmpdir do |root|
       source = { "name" => "windows-template", "uuid" => "source", "status" => "stopped" }
       clone = { "uuid" => "clone", "status" => "stopped", "ip_configured" => "10.37.129.2" }
@@ -106,32 +106,32 @@ describe "Parallels Windows instances" do
 
       Mixlib::ShellOut.stub(:new, shellout) do
         Kitchen::Transport::Winrm::Connection.stub(:new, connect) do
-          assert_raises(Kitchen::ActionFailed) { kitchen_instance(root).create }
+          assert_raises(Kitchen::ActionFailed) { kitchen_instance(root, hostname: hostname).create }
           if retry_create
             other_clone_files.concat(markers)
-            failure = assert_raises(Kitchen::InstanceFailure) { kitchen_instance(root).create }
+            failure = assert_raises(Kitchen::InstanceFailure) { kitchen_instance(root, hostname: hostname).create }
             assert_includes failure.cause.message, "tunnel did not reach Parallels clone"
             tunnel_files = clone_files
-            kitchen_instance(root).create
-            kitchen_instance(root).verify
+            kitchen_instance(root, hostname: hostname).create
+            kitchen_instance(root, hostname: hostname).verify
 
             # A previous successful create must not validate a replacement tunnel.
             other_clone_files.concat(markers)
             tunnel_files = other_clone_files
             previous_scripts = scripts.dup
-            failure = assert_raises(Kitchen::InstanceFailure) { kitchen_instance(root).create }
+            failure = assert_raises(Kitchen::InstanceFailure) { kitchen_instance(root, hostname: hostname).create }
             assert_includes failure.cause.message, "tunnel did not reach Parallels clone"
             assert_equal previous_scripts, scripts
 
             tunnel_files = clone_files
-            kitchen_instance(root).create
-            kitchen_instance(root).verify
+            kitchen_instance(root, hostname: hostname).create
+            kitchen_instance(root, hostname: hostname).verify
           end
-          kitchen_instance(root).destroy
+          kitchen_instance(root, hostname: hostname).destroy
         end
       end
 
-      assert_equal ["https://127.0.0.1:15986/wsman"] * (retry_create ? 7 : 1), endpoints
+      assert_equal [endpoint] * (retry_create ? 7 : 1), endpoints
       if retry_create
         assert(scripts.any? { |script| script&.include?("converged") })
         assert_includes scripts, "Write-Output 'verified'"

@@ -17,43 +17,43 @@ describe Kitchen::Driver::Parallels do
     assert_empty state
   end
 
-  it "retries Netplan discovery and applies the profile once while the address settles" do
-    driver = Kitchen::Driver::Parallels.new
-    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
-    execute = lambda do |_uuid, readiness_deadline:, &arguments|
-      assert_equal deadline, readiness_deadline
-      _, _, shell, flags, command_flag, script, name, cidr = arguments.call(30)
-      Dir.mktmpdir do |root|
-        FileUtils.mkdir_p("#{root}/eth0/device")
-        File.write("#{root}/eth0/type", "1\n")
-        commands = <<~'SH'
-          elapsed=0
-          sleep() {
-            elapsed=$((elapsed + 1))
-            [ "$elapsed" -lt 6 ]
-          }
-          networkctl() {
-            [ "$elapsed" -gt 0 ] || return 1
-            [ "$elapsed" -ge 2 ] || return 0
-            echo '  Network File: /run/systemd/network/10-netplan-uplink.network'
-          }
-          netplan() { echo "$*"; }
-          ip() {
-            [ "$elapsed" -ge 4 ] || return 1
-            echo '2: eth0 inet 10.37.129.10/24 scope global eth0'
-          }
-        SH
-        output, errors, status = Open3.capture3(shell, flags, command_flag, commands + script.sub("/sys/class/net", root), name, cidr)
-        assert status.success?, errors
-        assert_equal [
-          "set --origin-hint 99-kitchen-static ethernets.uplink={dhcp4: false, addresses: [10.37.129.10/24]}",
-          "apply",
-        ], output.lines.map(&:strip)
-      end
-    end
+  it "shares the IPv4 deadline between guest setup and polling and applies Netplan once" do
+    cidr = "10.37.129.10/24"
+    with_network_driver({ mode: "host-only", static_ip: cidr }, network_mode: "host-only", static_ip: cidr, ip_timeout: 30) do |driver, state, vm|
+      now = 100
+      guest_timeouts = []
+      inventory_timeouts = []
+      command = lambda do |_program, operation, *args, timeout: nil|
+        case operation
+        when "exec"
+          guest_timeouts << timeout
+          assert_equal vm.fetch("uuid"), args.fetch(0)
+          guest_time, *shell_command = Shellwords.split(args.fetch(1)).drop(1)
+          assert_in_delta timeout, guest_time.delete_suffix("s").to_f
+          if guest_timeouts.one?
+            raise Kitchen::ActionFailed, "Unable to open new session in this virtual machine"
+          end
 
-    driver.stub(:guest_command, execute) do
-      driver.send(:configure_static_guest, "vm", "10.37.129.10/24", deadline)
+          assert_static_profile_applied_once(shell_command)
+          now += 23
+        when "list"
+          inventory_timeouts << timeout
+          vm["ip_configured"] = inventory_timeouts.size == 3 ? "10.37.129.10" : "10.37.129.9"
+          JSON.generate([vm])
+        else
+          flunk("Unexpected command: #{operation}")
+        end
+      end
+
+      Process.stub(:clock_gettime, ->(_clock) { now }) do
+        driver.stub(:sleep, ->(seconds) { now += seconds }) do
+          driver.stub(:command, command) { driver.create(state) }
+        end
+      end
+
+      assert_equal [30, 28], guest_timeouts
+      assert_equal [nil, 5, 3], inventory_timeouts
+      assert_equal "10.37.129.10", state[:hostname]
     end
   end
 
@@ -197,6 +197,105 @@ describe Kitchen::Driver::Parallels do
         refute state.key?(:parallels_forward_attempted)
         assert File.file?(File.join(Etc.getpwuid(Process.uid).dir, ".kitchen-parallels-nat.lock"))
       end
+    end
+  end
+
+  it "falls back to the newest current DHCP lease for the running VM's exact MAC" do
+    now = Time.utc(2026, 1, 1)
+    timestamp = now.to_i
+    # The expired and foreign leases started after both eligible leases.
+    rows = [
+      %Q{10.0.0.2="#{timestamp - 1},10,001c422a8e5f,last"},
+      %Q{10.0.0.3="#{timestamp + 100},10,001c422a8e50,last"},
+      %Q{10.0.0.4="#{timestamp + 20},70,001c422a8e5f,last"},
+      %Q{10.0.0.5="#{timestamp + 50},150,001c422a8e5f,last"},
+    ]
+    with_network_driver({}, ip_timeout: 4) do |driver, state, vm|
+      vm["ip_configured"] = "2001:db8::10 fe80::2"
+      vm["mac"] = "00:1C:42:2A:8E:5F"
+      elapsed = 0
+      lease_reads = []
+      read_leases = lambda do |_path|
+        lease_reads << elapsed
+        rows.each
+      end
+
+      command = ->(*) { JSON.generate([vm]) }
+      Time.stub(:now, now) do
+        Process.stub(:clock_gettime, ->(_clock) { elapsed }) do
+          driver.stub(:sleep, ->(seconds) { elapsed += seconds }) do
+            driver.stub(:command, command) do
+              File.stub(:foreach, read_leases) do
+                vm["status"] = "stopped"
+                error = assert_raises(Kitchen::ActionFailed) { driver.create(state) }
+                assert_match(/No guest IPv4 address/, error.message)
+                refute state.key?(:hostname)
+                assert_empty lease_reads
+
+                vm["status"] = "running"
+                elapsed = 0
+                driver.create(state)
+              end
+            end
+          end
+        end
+      end
+
+      assert_equal [2], lease_reads
+      assert_equal "10.0.0.4", state[:hostname]
+    end
+  end
+
+  it "selects IPv4 on dual-stack guests and rejects IPv6-only guests without a lease" do
+    with_network_driver({}, ip_timeout: 2) do |driver, state, vm|
+      vm["ip_configured"] = "fe80::2, 2001:db8::10"
+      elapsed = 0
+      command = ->(*) { JSON.generate([vm]) }
+      Process.stub(:clock_gettime, ->(_clock) { elapsed }) do
+        driver.stub(:sleep, ->(seconds) { elapsed += seconds }) do
+          driver.stub(:command, command) do
+            error = assert_raises(Kitchen::ActionFailed) { driver.create(state) }
+            assert_match(/No guest IPv4 address/, error.message)
+            refute state.key?(:hostname)
+
+            vm["ip_configured"] += " 10.37.129.10"
+            driver.create(state)
+          end
+        end
+      end
+
+      assert_equal "10.37.129.10", state[:hostname]
+    end
+  end
+
+  def assert_static_profile_applied_once(shell_command)
+    shell, flags, command_flag, script, name, cidr = shell_command
+    Dir.mktmpdir do |root|
+      FileUtils.mkdir_p("#{root}/eth0/device")
+      File.write("#{root}/eth0/type", "1\n")
+      commands = <<~'SH'
+        elapsed=0
+        sleep() {
+          elapsed=$((elapsed + 1))
+          [ "$elapsed" -lt 6 ]
+        }
+        networkctl() {
+          [ "$elapsed" -gt 0 ] || return 1
+          [ "$elapsed" -ge 2 ] || return 0
+          echo '  Network File: /run/systemd/network/10-netplan-uplink.network'
+        }
+        netplan() { echo "$*"; }
+        ip() {
+          [ "$elapsed" -ge 4 ] || return 1
+          echo '2: eth0 inet 10.37.129.10/24 scope global eth0'
+        }
+      SH
+      output, errors, status = Open3.capture3(shell, flags, command_flag, commands + script.sub("/sys/class/net", root), name, cidr)
+      assert status.success?, errors
+      assert_equal [
+        "set --origin-hint 99-kitchen-static ethernets.uplink={dhcp4: false, addresses: [10.37.129.10/24]}",
+        "apply",
+      ], output.lines.map(&:strip)
     end
   end
 

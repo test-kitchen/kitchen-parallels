@@ -2,7 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 require "fileutils" unless defined?(FileUtils)
-require "ipaddr" unless defined?(IPAddr)
 require "json" unless defined?(JSON)
 require "kitchen"
 require "kitchen/box/local_archive"
@@ -15,6 +14,7 @@ require "shellwords" unless defined?(Shellwords)
 require "time" unless defined?(Time.zone_offset)
 require "tmpdir" unless defined?(Dir.mktmpdir)
 require_relative "parallels/access"
+require_relative "parallels/guest_ipv4"
 require_relative "parallels/package"
 require_relative "parallels/volumes"
 require_relative "parallels/network"
@@ -48,6 +48,7 @@ module Kitchen
 
       include ParallelsNetwork
       include ParallelsAccess
+      include ParallelsGuestIPv4
       include ParallelsPackage
       include ParallelsVolumes
       include Box::Source
@@ -72,7 +73,7 @@ module Kitchen
         checkpoint(state)
         start_vm(vm, volumes, imported: state[:parallels_import], first_boot: state[:parallels_first_boot], network: network)
         checkpoint(state) if state.delete(:parallels_first_boot)
-        guest_ip = wait_for_ip(state[:parallels_uuid], network: network)
+        guest_ip = discover_guest_ipv4(state[:parallels_uuid], network: network)
         state[:hostname] = winrm_host || guest_ip
         if winrm
           info("WinRM expects a loopback tunnel at #{winrm_host}:#{instance.transport[:port]} for Parallels guest #{guest_ip}")
@@ -436,49 +437,6 @@ module Kitchen
         configure_network(uuid, network)
         configure_hardware(uuid, volumes, imported: imported)
         prlctl("start", uuid)
-      end
-
-      def wait_for_ip(uuid, network:)
-        static_address = network[:static_ip]&.split("/")&.first
-        start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        deadline = start + config[:ip_timeout]
-        lease_fallback_at = start + [10, config[:ip_timeout] / 2.0].min
-        configure_static_guest(uuid, network.fetch(:static_ip), deadline) if static_address
-        loop do
-          vms = static_address ? vm_list(timeout: static_readiness_remaining(deadline)) : vm_list
-          vm = vms.find { |entry| entry.fetch("uuid") == uuid }
-          raise ActionFailed, "Parallels VM #{uuid} disappeared during boot" unless vm
-
-          now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-          static_readiness_remaining(deadline) if static_address
-          address = reported_ips(vm).find { |value| static_address ? value == static_address : usable_ipv4?(value) }
-          if !static_address && network[:mode] != "bridged" && now >= lease_fallback_at
-            address ||= leased_ipv4(vm)
-          end
-          if address
-            if vms.any? { |entry| entry != vm && entry["status"] == "running" && reported_ips(entry).include?(address) }
-              raise ActionFailed, "Multiple running Parallels VMs report #{address}. Use a base image with a unique DHCP identity for each clone."
-            end
-
-            return address
-          end
-
-          remaining = deadline - now
-          raise ActionFailed, "No guest IPv4 address for #{uuid}. Check guest networking and Parallels Tools." if remaining <= 0
-
-          sleep([2, remaining].min)
-        end
-      end
-
-      def reported_ips(vm)
-        vm["ip_configured"].to_s.split(/[\s,]+/)
-      end
-
-      def usable_ipv4?(value)
-        address = IPAddr.new(value)
-        address.ipv4? && address.to_i > 0 && !address.loopback? && !address.link_local?
-      rescue IPAddr::InvalidAddressError
-        false
       end
 
       def vm_list(**options)

@@ -110,7 +110,7 @@ describe Kitchen::Driver::Parallels do
       copy_bundle = ->(_program, source, destination) { FileUtils.cp_r(source, destination) }
       instance.driver.stub(:command, copy_bundle) do
         instance.driver.stub(:prlctl, run) do
-          instance.driver.stub(:wait_for_ip, ->(*) { raise Kitchen::ActionFailed, "boot intercepted" }) do
+          instance.driver.stub(:discover_guest_ipv4, ->(*) { raise Kitchen::ActionFailed, "boot intercepted" }) do
             2.times do
               error = assert_raises(Kitchen::InstanceFailure) { instance.create }
               _(error.cause.message).must_equal "boot intercepted"
@@ -248,20 +248,6 @@ describe Kitchen::Driver::Parallels do
 
       _(File.readlines(keys, chomp: true)).must_equal [retained, replacement]
       _(File.stat(keys).mode & 0o777).must_equal 0o600
-    end
-  end
-
-  it "only considers current DHCP leases for the running VM's exact MAC address" do
-    now = Time.now.to_i
-    rows = [
-      %Q{10.0.0.2="#{now - 1},10,001c422a8e5f,last"},
-      %Q{10.0.0.3="#{now + 100},10,001c422a8e50,last"},
-      %Q{10.0.0.4="#{now + 20},10,001c422a8e5f,last"},
-      %Q{10.0.0.5="#{now + 10},10,001c422a8e5f,last"},
-    ]
-    File.stub(:foreach, rows.each) do
-      _(driver.send(:leased_ipv4, { "status" => "running", "mac" => "00:1C:42:2A:8E:5F" })).must_equal "10.0.0.4"
-      _(driver.send(:leased_ipv4, { "status" => "stopped", "mac" => "00:1C:42:2A:8E:5F" })).must_be_nil
     end
   end
 
