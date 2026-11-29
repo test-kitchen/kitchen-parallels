@@ -203,11 +203,12 @@ describe Kitchen::Driver::Parallels do
   it "falls back to the newest current DHCP lease for the running VM's exact MAC" do
     now = Time.utc(2026, 1, 1)
     timestamp = now.to_i
+    # The expired and foreign leases started after both eligible leases.
     rows = [
       %Q{10.0.0.2="#{timestamp - 1},10,001c422a8e5f,last"},
       %Q{10.0.0.3="#{timestamp + 100},10,001c422a8e50,last"},
-      %Q{10.0.0.4="#{timestamp + 20},10,001c422a8e5f,last"},
-      %Q{10.0.0.5="#{timestamp + 10},10,001c422a8e5f,last"},
+      %Q{10.0.0.4="#{timestamp + 20},70,001c422a8e5f,last"},
+      %Q{10.0.0.5="#{timestamp + 50},150,001c422a8e5f,last"},
     ]
     with_network_driver({}, ip_timeout: 4) do |driver, state, vm|
       vm["ip_configured"] = "2001:db8::10 fe80::2"
