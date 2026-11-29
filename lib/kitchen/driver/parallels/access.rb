@@ -4,8 +4,6 @@
 module Kitchen
   module Driver
     module ParallelsAccess
-      DHCP_LEASES = "/Library/Preferences/Parallels/parallels_dhcp_leases".freeze
-
       private
 
       def winrm_loopback_host(volumes)
@@ -89,47 +87,23 @@ module Kitchen
         state[:parallels_generated_user] = true
       end
 
-      def leased_ipv4(vm)
-        macs = vm.fetch("mac", "").downcase.delete(":-").split
-        return if macs.empty? || vm["status"] != "running"
-
-        File.foreach(DHCP_LEASES).filter_map do |line|
-          lease = /\A\s*([\d.]+)="(\d+),(\d+),([0-9a-f]+),[^"]*"/i.match(line)
-          next unless lease
-
-          address, expiry, duration, mac = lease.captures
-          next unless macs.include?(mac.downcase) && expiry.to_i > Time.now.to_i && usable_ipv4?(address)
-
-          [expiry.to_i - duration.to_i, address]
-        end.max&.last
-      rescue Errno::EACCES, Errno::ENOENT, Errno::EPERM
-        nil
-      end
-
-      def guest_command(uuid, *arguments, readiness_deadline: nil)
-        if readiness_deadline
-          return execute_guest_command(uuid, readiness_deadline: readiness_deadline) { |remaining| Shellwords.join(yield(remaining)) }
-        end
-
+      def guest_command(uuid, *arguments)
         execute_guest_command(uuid, Shellwords.join(arguments))
       end
 
-      def execute_guest_command(uuid, *arguments, readiness_deadline: nil)
-        deadline = readiness_deadline || Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
-        begin
-          if readiness_deadline
-            remaining = static_readiness_remaining(deadline)
-            return prlctl("exec", uuid, yield(remaining), timeout: remaining)
-          end
+      def execute_guest_command(uuid, *arguments)
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 30
+        with_guest_session_retry(deadline) { prlctl("exec", uuid, *arguments) }
+      end
 
-          prlctl("exec", uuid, *arguments)
-        rescue ActionFailed => e
-          raise unless e.message.include?("Unable to open new session in this virtual machine") &&
-            Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+      def with_guest_session_retry(deadline, retry_delay: -> { 2 })
+        yield
+      rescue ActionFailed => e
+        raise unless e.message.include?("Unable to open new session in this virtual machine") &&
+          Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
 
-          sleep(readiness_deadline ? [2, static_readiness_remaining(deadline)].min : 2)
-          retry
-        end
+        sleep(retry_delay.call)
+        retry
       end
     end
   end
