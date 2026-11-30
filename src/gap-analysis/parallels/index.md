@@ -394,6 +394,5 @@ The exact #2160 helper passed a Parallels-shaped fixture. It archived the
 IMG-07 run still uses the released Parallels path. Provider integration must
 obtain the exported guest architecture and retain recovery staging if clone
 unregistration cannot be confirmed.
-  Host-only peer and WAN isolation (NET-04) is the next useful Parallels
-  network check. Use its own PR if the check exposes a provider gap. Keep shared
-  command work in core.
+  Rerun host-only DHCP and automatic SSH readiness on main once the two
+  networking fixes land. Keep shared command work in core.
