@@ -57,7 +57,9 @@ registered VMs use your configured credentials by default.
 
 Use only trusted, self-contained images. A `.box`
 must contain one top-level `.pvm` bundle and a `metadata.json` declaring
-`"provider": "parallels"`. A standalone `.pvm` directory also works as the
+`"provider": "parallels"`. If metadata includes an architecture, it must match
+the catalogue architecture for the host (`arm64` or `amd64`). Legacy boxes
+may omit it. A standalone `.pvm` directory also works as the
 `box` value. To use a new image, put it on disk or mount its share, point
 `box` at it, then run `kitchen create`. Kitchen extracts or copies the image
 into its local `.kitchen` directory and registers that copy in Parallels.

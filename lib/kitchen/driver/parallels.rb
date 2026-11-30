@@ -395,7 +395,15 @@ module Kitchen
       end
 
       def unpack_box(source, directory)
-        Box::LocalArchive.new(source, provider: "parallels").extract(directory) { |*arguments| command(*arguments) }
+        metadata = Box::LocalArchive.new(source, provider: "parallels").extract(directory) { |*arguments| command(*arguments) }
+        if metadata.key?("architecture")
+          architecture = metadata.fetch("architecture")
+          host = Box::Catalog.host_architecture
+          unless architecture == host
+            raise ActionFailed, "Box architecture #{architecture.inspect} does not match host architecture #{host}: #{source}"
+          end
+        end
+
         bundles = Dir.glob("*.pvm", base: directory).map { |path| File.join(directory, path) }
         bundles.select! { |path| File.directory?(path) && !File.symlink?(path) }
         raise ActionFailed, "Expected one Parallels .pvm bundle in #{source}" unless bundles.one?
