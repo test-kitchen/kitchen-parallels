@@ -14,7 +14,7 @@ unverified or depends on a draft. Earlier live results are identified separately
 | ID | Result | Parallels evidence and remaining work |
 | --- | --- | --- |
 | IMG-01 | Partial | Local box import, SSH and cleanup passed live. Verify wrong-provider and wrong-architecture rejection before registration. |
-| IMG-02 | Partial | [Draft #27](https://github.com/test-kitchen/kitchen-parallels/pull/27) covers pinned URL downloads through core. Confirm the current core pin live. |
+| IMG-02 | Partial | The #32 URL template downloaded, booted and reached SSH with the proposed core URL support and #34. Released Kitchen still lacks the shared URL contract. #27 covers pinned catalogue downloads. |
 | IMG-03 | Partial | Exact local manifest selection exists. Core owns constraints, updates and retention of the active version. |
 | IMG-04 | Partial | Native ARM64 import passed. Verify incompatible and unavailable provider/architecture tuples through the common selector. |
 | IMG-05 | Partial | #27 covers corrupt archives with a test HTTP server. Core owns credentials, redirects, proxies and catalogue fallback. |
@@ -24,12 +24,12 @@ unverified or depends on a draft. Earlier live results are identified separately
 | VM-02 | Gap | Implement provider halt/reload/reboot when core defines the operations. Verify disk retention and the supported hardware changes. |
 | VM-03 | Gap | Startup can resume a guest. Public suspend/resume operations still need the shared contract and resumed-state evidence. |
 | VM-04 | Partial | [Powered-off snapshot restore #24](https://github.com/test-kitchen/kitchen-parallels/pull/24) landed. Save, list and delete via the shared command remain open. Running-state restore is outside the advertised scope. |
-| VM-05 | Partial | Different instances passed live on Kitchen 4.2.1. Two processes creating the same instance still need to prove one provider VM, one saved identity and clean teardown. [Draft #23](https://github.com/test-kitchen/kitchen-parallels/pull/23) tests create versus destroy with an earlier pinned hook. The proposed [core contract #2157](https://github.com/test-kitchen/test-kitchen/pull/2157) remains pending for Parallels. |
-| VM-06 | Partial | Released-core CLI fixtures distinguish running, missing and indeterminate results without writing state. The live two-instance project status and external-VM exclusion checks remain open. The provider-scoped host inventory command is pending in core. |
+| VM-05 | Partial | Separate instances passed live on Kitchen 4.2.1. A same-instance race probe on released core intercepted two different registration IDs before VM creation. The one-VM acceptance check still needs lifecycle coordination. [Core #2157](https://github.com/test-kitchen/test-kitchen/pull/2157) remains pending. |
+| VM-06 | Partial | Live project scoping, running/stopped/missing results and unchanged state passed on Kitchen 4.2.1. Failed inventory remains fixture evidence. The provider-scoped host inventory command is pending in core. |
 | VM-07 | Partial | Normal guest readiness passed live. [IPv4 #31](https://github.com/test-kitchen/kitchen-parallels/pull/31) covers exact-MAC lease selection. Verify a deliberately late guest and a timeout through Kitchen. |
 | VM-08 | Partial | [Hardware #20](https://github.com/test-kitchen/kitchen-parallels/pull/20) verified CPU and RAM override combinations on ARM64. GPU and GUI mode are outside the advertised override set. |
 | VM-09 | Partial | Additional disks are exposed. Verify separate disk ownership and cleanup with multiple guests before extending resize or media handling. |
-| VM-10 | Partial | Live isolation and running-dependent snapshot protection passed on [draft #23](https://github.com/test-kitchen/kitchen-parallels/pull/23) with its pinned core. The draft still conflicts with main and needs the core hook. |
+| VM-10 | Partial | Live isolation and running-dependent snapshot protection passed on [draft #23](https://github.com/test-kitchen/kitchen-parallels/pull/23). The native stopped-dependent probe removed base disk references, but did not establish a successful boot after detach. The draft still conflicts with main and needs the core hook. |
 | VM-11 | Gap | Verify whether guest hostname and graceful stop with a timeout can be offered reliably. |
 | NET-01 | Partial | The new live run used separate direct addresses and the configured user and key through `kitchen exec`. Interactive login remains to be verified against the reference checklist. |
 | NET-02 | N/A for the current Kitchen transport | The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests. |
@@ -162,6 +162,23 @@ respective checksums throughout the test.
 Exported box SHA-256:
 `7ba2040bbe1dd2f82a9a27dc0d1aca7d98d8670948bb837639c56606e82dae12`
 
+## IMG-02 remote-box SSH
+
+The live test combined Parallels #32 at
+`e98abdec469bb2f2bb1e74a06c5ffd4e099e80d6` with the reviewed #34 IPv4 fix.
+The combined provider checkout was
+`fa8526f7b195a303a5bbec3c24f0aa472ecef657`. Test Kitchen core was #2163 at
+`9420d5972d06b6e53e244ff1803c56abd1921e69`.
+
+On Parallels Desktop 27.1.0, `kitchen doctor` made no HTTP request. A normal
+`kitchen create` downloaded the Ubuntu ARM64 archive from a loopback URL
+template, imported it, inserted a disposable SSH key and connected over an
+explicit Host-Only IPv4 address. `kitchen exec` authenticated as `vagrant`
+and returned `aarch64`. Destroy removed the test VM and Kitchen state and
+restored the original inventory.
+[Parallels URL #32](https://github.com/test-kitchen/kitchen-parallels/pull/32) ·
+[Shared URL contract #2163](https://github.com/test-kitchen/test-kitchen/pull/2163)
+
 ## VM-05 creation and SSH identity
 
 ### Different instances on released Kitchen
@@ -193,6 +210,12 @@ earlier pinned lifecycle hook. The one-VM guarantee for two real create
 processes remains unverified on both released Kitchen and the proposed managed
 VM contract. [Draft regression test](https://github.com/test-kitchen/kitchen-parallels/blob/95b53c573b033cf83bde9718fde034d263920012/spec/parallels_spec.rb#L331)
 
+The race is reproducible on Parallels main at
+`141da07865f5310dea24fe57401f15029fec5cc1` with Kitchen 4.2.1. A test
+barrier held two regular `kitchen create` calls until both had read empty state.
+Both then reached the provider registration boundary with different UUIDs.
+The fixture intercepted registration before either VM was created.
+
 When the Parallels adapter uses the proposed contract, start two independent
 Kitchen processes against the same fresh instance and overlap their create
 attempts. Verify the lock is acquired before saved state is read, both callers
@@ -207,13 +230,19 @@ distinct from a failed inventory command or malformed record, which produces
 `unknown`. The fixtures check that the query preserves saved state.
 [Diagnostics fixtures](https://github.com/test-kitchen/kitchen-parallels/blob/141da07865f5310dea24fe57401f15029fec5cc1/spec/diagnostics_spec.rb)
 
-The live acceptance run still needs two configured instances, one absent, and
-a VM outside the project. Check that project status includes only the
-configured instances and reflects backend start, stop and deletion. Check that
-failed inventory leaves state intact and reports an indeterminate result.
-When core exposes provider-scoped host inventory, verify it includes the
-external VM with its provider identity and live state. Parallels supplies
-backend records. Core owns dispatch and presentation.
+The live run on main at `141da07865f5310dea24fe57401f15029fec5cc1` used
+Kitchen 4.2.1 and Parallels Desktop 27.1.0. Kitchen's create reached VM
+registration and boot, then timed out waiting for static IPv4 readiness.
+From the saved identity, `kitchen list --live --json` correctly reported
+running, stopped, running again after a native start, and missing after
+native deletion. It consistently showed the configured but absent instance
+and excluded a separate disposable VM that was present in host inventory.
+The status queries left the recorded state byte-for-byte intact. Cleanup
+removed both disposable VMs and restored the original inventory.
+
+When core exposes provider-scoped host inventory, verify that it includes
+the external VM with its provider identity and live state. Parallels
+supplies backend records. Core owns dispatch and presentation.
 
 ## NET-03 service forwarding
 
@@ -253,10 +282,17 @@ the disposable base and its state.
 The final run asserted the paths in both disk descriptors, saw three CPUs in
 the first clone and two CPUs in the second, and confirmed separate guest marker
 values. Parallels refused to delete the source snapshot while both dependent
-clones were running and named a clone that had to be shut down. Protection with
-stopped dependants remains unverified. After clone teardown, the source
+clones were running and named a clone that had to be shut down. After clone
+teardown, the source
 snapshot remained present and the base booted with its original marker and two
 CPUs. The run exited successfully and restored the original VM inventory.
+
+With two stopped linked dependants, Parallels Desktop 27.1.0 accepted native
+snapshot deletion. Both clone disk descriptors had referenced the base before
+deletion and neither referenced it afterwards. The follow-up did not obtain a
+successful Guest Tools command from the first detached clone, so guest boot
+and data integrity after detach remain unverified. Both native probes removed
+their disposable clones and base and restored the original inventory.
 
 ## Sequencing
 
@@ -267,6 +303,20 @@ CPUs. The run exited successfully and restored the original VM inventory.
   [Core lifecycle PR](https://github.com/test-kitchen/test-kitchen/pull/2153)
 - Different-instance creation and direct SSH identity passed on main without a
   driver change. Same-instance process coordination remains open under VM-05.
+- The IMG-07 fix PRs have green CI and independent review. GitHub requires a
+  distinct approving maintainer before an automatic squash merge can run.
+  The main-branch rerun follows both merges.
+  [NIC MAC #33](https://github.com/test-kitchen/kitchen-parallels/pull/33) ·
+  [Static IPv4 #34](https://github.com/test-kitchen/kitchen-parallels/pull/34)
+- A separate clean-host IMG-07 run still needs a Parallels host with a fresh
+  installation. The recorded runs used disposable guests on an existing host.
+- The proposed shared package helper at
+  `5136c1485789d9c83eb8485b68ebe026cb25e33c` requires the exported guest's
+  canonical architecture and accepts a `before_publish` callback for the final
+  source check after tar and before atomic publication. Parallels still uses
+  its current packaging path with released Kitchen. Integrate the helper
+  against this core candidate while preserving that path.
+  [Core package publication #2160](https://github.com/test-kitchen/test-kitchen/pull/2160)
   Host-only peer and WAN isolation (NET-04) is the next useful Parallels
   network check. Use its own PR if the check exposes a provider gap. Keep shared
   command work in core.
