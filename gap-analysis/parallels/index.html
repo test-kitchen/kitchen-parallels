@@ -584,7 +584,10 @@ deletion and neither referenced it afterwards. In a follow-up with two
 disposable clones, both guests booted before deletion and each wrote its own
 UUID marker to disk. After deletion, the first clone entered the Parallels ARM
 UEFI setup screen instead of booting Ubuntu. This prevented an in-guest
-identity and data check after detach. The driver and draft #23 were unchanged.</p>
+identity and data check after detach. Cleanup restored the original inventory.
+Draft #23 records the restriction and recovery procedure. Its driver
+behaviour is unchanged.
+<a href="https://github.com/test-kitchen/kitchen-parallels/pull/23">Linked-clone draft and operator guidance</a></p>
 
 <h2 id="sequencing">Sequencing</h2>
 
