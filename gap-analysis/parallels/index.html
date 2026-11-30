@@ -70,8 +70,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>IMG-07</td>
-      <td>Partial</td>
-      <td>The live identity checks passed for a prepared Ubuntu ARM64 box. Retry preserved both VM UUIDs and SSH host keys. Rebuilding alpha changed only alpha’s identities. The test intervened to avoid inherited NIC collisions and stale IPv4 reporting.</td>
+      <td>Partial on main; passed on the combined PRs</td>
+      <td>A live rerun with both proposed fixes passed without test-side MAC or IPv4 workarounds. Fresh imports received distinct VM IDs, SSH host keys and NIC MACs. Retry preserved both guests. Rebuilding Alpha changed only Alpha.</td>
     </tr>
     <tr>
       <td>VM-01</td>
@@ -269,6 +269,97 @@ unverified or depends on a draft. Earlier live results are identified separately
 <!-- markdownlint-enable MD013 -->
 
 <h2 id="img-07-reusable-box-identity">IMG-07 reusable-box identity</h2>
+
+<h3 id="rerun-with-both-proposed-fixes">Rerun with both proposed fixes</h3>
+
+<p>On 30 November 2026, the native run passed on Parallels Desktop 27.1.0
+(58756), Test Kitchen 4.2.1 and Ubuntu 24.04 ARM64. The integration checkout
+at <code class="highlighter-rouge">67bffb986e01fa483ee70b37383d22c4dbd6d434</code> combines the two fixes.
+<a href="https://github.com/test-kitchen/kitchen-parallels/pull/33">NIC MAC PR</a> · <a href="https://github.com/test-kitchen/kitchen-parallels/pull/34">Static IPv4 PR</a></p>
+
+<p>The stopped template generated SSH host keys on guest startup. The two
+imports used explicit Host-Only IPv4 addresses and ordinary Kitchen create.
+The harness invoked native Parallels commands throughout. It applied no MAC
+override, Tools restart, or host inventory substitution. It compared each
+offered Ed25519 SSH key with the fingerprint read directly inside the VM.
+UUIDs and fingerprints are abbreviated below.</p>
+
+<p>During Alpha’s rebuild, Parallels inventory reported only an IPv6 link-local
+address while the guest itself had the requested static IPv4. Kitchen
+continued through its normal IPv4 SSH readiness retries and connected.</p>
+
+<!-- markdownlint-disable MD013 -->
+
+<table>
+  <thead>
+    <tr>
+      <th>Step</th>
+      <th>Guest</th>
+      <th>VM UUID</th>
+      <th>Ed25519 SHA-256</th>
+      <th>NIC MAC</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Fresh import</td>
+      <td>Alpha</td>
+      <td><code class="highlighter-rouge">f07fe813-a67</code></td>
+      <td><code class="highlighter-rouge">SHA256:5aTUObXNI</code></td>
+      <td><code class="highlighter-rouge">00:1c:42:08:dd:fc</code></td>
+    </tr>
+    <tr>
+      <td>Fresh import</td>
+      <td>Beta</td>
+      <td><code class="highlighter-rouge">a394c90e-cce</code></td>
+      <td><code class="highlighter-rouge">SHA256:7tiHbr78g</code></td>
+      <td><code class="highlighter-rouge">00:1c:42:a4:96:a8</code></td>
+    </tr>
+    <tr>
+      <td>Create retry</td>
+      <td>Alpha</td>
+      <td><code class="highlighter-rouge">f07fe813-a67</code></td>
+      <td><code class="highlighter-rouge">SHA256:5aTUObXNI</code></td>
+      <td><code class="highlighter-rouge">00:1c:42:08:dd:fc</code></td>
+    </tr>
+    <tr>
+      <td>Create retry</td>
+      <td>Beta</td>
+      <td><code class="highlighter-rouge">a394c90e-cce</code></td>
+      <td><code class="highlighter-rouge">SHA256:7tiHbr78g</code></td>
+      <td><code class="highlighter-rouge">00:1c:42:a4:96:a8</code></td>
+    </tr>
+    <tr>
+      <td>Rebuild Alpha</td>
+      <td>Alpha</td>
+      <td><code class="highlighter-rouge">a4808ae6-be3</code></td>
+      <td><code class="highlighter-rouge">SHA256:5YGg4wsEe</code></td>
+      <td><code class="highlighter-rouge">00:1c:42:76:94:db</code></td>
+    </tr>
+    <tr>
+      <td>Rebuild Alpha</td>
+      <td>Beta</td>
+      <td><code class="highlighter-rouge">a394c90e-cce</code></td>
+      <td><code class="highlighter-rouge">SHA256:7tiHbr78g</code></td>
+      <td><code class="highlighter-rouge">00:1c:42:a4:96:a8</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- markdownlint-enable MD013 -->
+
+<p>To exercise real create retries, the harness removed the disposable guests’
+create-completion markers and retained their saved provider identities. After
+the retries, both UUIDs, SSH host keys and MACs matched the first imports.
+Destroying and creating Alpha again changed all three for Alpha. Beta kept
+all three throughout. Cleanup restored the original VM inventory and Shared
+NAT rules, removed the test Kitchen state, and preserved the checksums of
+the input and exported archives.</p>
+
+<p>Exported box SHA-256:
+<code class="highlighter-rouge">49b13fbccab7587a2ca6f5648f75749b8c759083ce359c33a45ca70f0f36256c</code></p>
+
+<h3 id="earlier-run-with-test-side-recovery">Earlier run with test-side recovery</h3>
 
 <p>Passed on 30 November 2026 using Parallels Desktop 27.1.0 (58756), Test
 Kitchen 4.2.1, driver commit <code class="highlighter-rouge">141da07865f5310dea24fe57401f15029fec5cc1</code>
