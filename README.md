@@ -97,8 +97,30 @@ before switching between full and linked clones or choosing a different
 snapshot. Kitchen removes the clone and its files and leaves the source VM
 and snapshot intact.
 
+**Keep the backing snapshot until every dependent linked clone is gone.**
+Stopping a clone does not make snapshot deletion safe. On Parallels Desktop
+27.1.0, stock `prlctl snapshot-delete` accepted deletion with two stopped
+dependants and removed their references to the source disk. A clone that
+booted beforehand entered UEFI setup afterwards, and its data could not be
+checked from the guest.
+
+Delete linked instances with the hook-enabled `kitchen destroy` command and
+confirm that no dependent VMs remain in Parallels before deleting the source
+snapshot. If you need to keep a guest, make and test an independent full copy
+or back up its data before removing the snapshot. Stock Parallels commands and
+the Parallels UI bypass Kitchen, so its lifecycle lock cannot enforce this
+restriction. The Kitchen Parallels command only restores snapshots.
+
+If a backing snapshot has already been removed, stop automated retries and
+preserve the source bundle, clone bundles and Kitchen state. Inspect the
+recorded UUIDs and disk descriptors, then recover from an intact backup of
+the source and clone chain or rebuild from a verified independent copy. Keep
+the originals until the recovered guest boots and its data is verified.
+
 Linked clones require Test Kitchen with the public
-`Driver::Base#with_instance_lifecycle` hook, including when tearing down
+`Driver::Base#with_instance_lifecycle` hook proposed in
+[Test Kitchen #2157](https://github.com/test-kitchen/test-kitchen/pull/2157),
+including when tearing down
 previously saved linked state. Test Kitchen 4.2.1 supports full clones and
 box imports in projects without saved linked state. Kitchen loads all instances
 before filtering by name, so keep using the hook-enabled version for the whole

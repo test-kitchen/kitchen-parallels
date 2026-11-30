@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: test-kitchen/test-kitchen
-          ref: 7fc81c995e2b432b18501e9e7009326840b221a9
+          ref: a113db553393e80bb08b50f733a030aed786f4df
           path: kitchen-core
           persist-credentials: false
       - uses: ruby/setup-ruby@v1
