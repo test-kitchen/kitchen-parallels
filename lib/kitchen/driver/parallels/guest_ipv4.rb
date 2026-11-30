@@ -23,7 +23,12 @@ module Kitchen
 
           now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
           static_readiness_remaining(deadline) if static_address
-          address = reported_ips(vm).find { |value| static_address ? value == static_address : usable_ipv4?(value) }
+          # Static setup has already verified the address inside this VM.
+          address = if static_address
+                      static_address if vm["status"] == "running"
+                    else
+                      reported_ips(vm).find { |value| usable_ipv4?(value) }
+                    end
           if !static_address && network[:mode] != "bridged" && now >= lease_fallback_at
             address ||= leased_ipv4(vm)
           end

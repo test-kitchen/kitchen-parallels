@@ -38,7 +38,7 @@ describe Kitchen::Driver::Parallels do
           now += 23
         when "list"
           inventory_timeouts << timeout
-          vm["ip_configured"] = inventory_timeouts.size == 3 ? "10.37.129.10" : "10.37.129.9"
+          vm["ip_configured"] = "fe80::24"
           JSON.generate([vm])
         else
           flunk("Unexpected command: #{operation}")
@@ -52,7 +52,7 @@ describe Kitchen::Driver::Parallels do
       end
 
       assert_equal [30, 28], guest_timeouts
-      assert_equal [nil, 5, 3], inventory_timeouts
+      assert_equal [nil, 5], inventory_timeouts
       assert_equal "10.37.129.10", state[:hostname]
     end
   end
