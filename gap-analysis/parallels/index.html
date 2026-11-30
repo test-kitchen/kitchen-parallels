@@ -40,8 +40,8 @@ unverified or depends on a draft. Earlier live results are identified separately
   <tbody>
     <tr>
       <td>IMG-01</td>
-      <td>Partial</td>
-      <td>Local box import, SSH and cleanup passed live. Verify wrong-provider and wrong-architecture rejection before registration.</td>
+      <td>Partial on main; rejection verified on #35</td>
+      <td>Local import and SSH passed earlier. Main rejected a wrong provider before registration. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/35">#35</a> also rejected an explicit amd64 declaration on an arm64 host and preserved legacy metadata in the import regression.</td>
     </tr>
     <tr>
       <td>IMG-02</td>
@@ -55,8 +55,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>IMG-04</td>
-      <td>Partial</td>
-      <td>Native ARM64 import passed. Verify incompatible and unavailable provider/architecture tuples through the common selector.</td>
+      <td>Verified for local catalogue checks</td>
+      <td>Kitchen checked the matching ARM64 archive’s checksum. An amd64-only manifest returned the missing parallels/arm64 tuple on Apple Silicon and registered no VM. Native ARM64 import passed earlier.</td>
     </tr>
     <tr>
       <td>IMG-05</td>
@@ -106,7 +106,7 @@ unverified or depends on a draft. Earlier live results are identified separately
     <tr>
       <td>VM-07</td>
       <td>Partial</td>
-      <td>Normal guest readiness passed live. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/31">IPv4 #31</a> covers exact-MAC lease selection. Verify a deliberately late guest and a timeout through Kitchen.</td>
+      <td>Normal readiness passed earlier and #31 covers exact-MAC lease selection. The latest main probe reached a static IPv4 readiness timeout and cleaned up. A deliberately delayed successful readiness check remains unverified.</td>
     </tr>
     <tr>
       <td>VM-08</td>
@@ -130,8 +130,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>NET-01</td>
-      <td>Partial</td>
-      <td>The new live run used separate direct addresses and the configured user and key through <code class="highlighter-rouge">kitchen exec</code>. Interactive login remains to be verified against the reference checklist.</td>
+      <td>Partial on main; login passed with #34</td>
+      <td>Main previously reached separate direct SSH addresses. Released Kitchen logged into the IPv4 candidate’s Ubuntu guest as vagrant in a PTY.</td>
     </tr>
     <tr>
       <td>NET-02</td>
@@ -145,8 +145,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>NET-04</td>
-      <td>Partial</td>
-      <td>#25 verified static Ubuntu IPv4 and Shared DHCP. A host-only peer and WAN isolation run is still needed.</td>
+      <td>Partial on main; static peer traffic and WAN isolation verified with #33 and #34</td>
+      <td>Main failed host-only IPv4 readiness. With both fixes, two single-NIC guests had distinct addresses and MACs, reached each other over ICMP and could not connect to the external IPv4 endpoint the Mac reached. The first SSH connection established after a guest-to-host diagnostic ping.</td>
     </tr>
     <tr>
       <td>NET-05</td>
@@ -175,13 +175,13 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>NET-10</td>
-      <td>Partial</td>
-      <td>Live noninteractive command and correct-guest selection passed. Verify login, file contents and remote failure exit status.</td>
+      <td>Partial on main; passed with #34</td>
+      <td>Released Kitchen logged in over a PTY, uploaded and ran the shell provisioner, and failed the host command on remote exit 23. The main readiness timeout prevented this full run on the released driver.</td>
     </tr>
     <tr>
       <td>GUEST-01</td>
-      <td>Partial</td>
-      <td>Kitchen owns provisioner ordering and reruns. Apply the UTM shell-marker and deliberate failure sequence.</td>
+      <td>Verified with #34; main rerun pending</td>
+      <td>Released Kitchen ran the shell script, observed its deliberate failure, and successfully retried after clearing the trigger. The new main probe did not reach SSH readiness.</td>
     </tr>
     <tr>
       <td>GUEST-02</td>
@@ -190,8 +190,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>GUEST-03</td>
-      <td>Partial</td>
-      <td>Kitchen owns hooks. The linked draft relies on the core lifecycle wrapper. Verify supported hook phases and a recorded failure.</td>
+      <td>Partial on main; passed with #34</td>
+      <td>Main and released Kitchen ran finally after a local pre-create failure. With #34, the expected create, converge, verify and destroy hooks ran in order. A remote pre-converge failure ran finally, skipped provisioning and retained the last successful action.</td>
     </tr>
     <tr>
       <td>GUEST-04</td>
@@ -225,8 +225,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>TOOL-01</td>
-      <td>Partial</td>
-      <td>Kitchen loaded both configs and targeted the selected instances in the live run. Verify failure output and effective config through the shared tooling.</td>
+      <td>Verified with the local gem</td>
+      <td>Kitchen 4.2.1 generated the Parallels project, parsed list JSON, showed the effective box and network in diagnose, and recorded the missing tuple and wrong provider in the instance log.</td>
     </tr>
     <tr>
       <td>TOOL-02</td>
@@ -240,8 +240,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>TOOL-04</td>
-      <td>Partial</td>
-      <td>Gem packaging and discovery exist. Follow the UTM isolated install, update, repair and uninstall checklist.</td>
+      <td>Verified for local packages</td>
+      <td>An isolated gem home loaded 0.1.0 then a synthetic 0.1.1, recovered from a deliberate installed-file failure with gem pristine, and stopped discovering the driver after uninstall. Registry-backed updates remain open.</td>
     </tr>
     <tr>
       <td>TOOL-05</td>
@@ -267,6 +267,60 @@ unverified or depends on a draft. Earlier live results are identified separately
 </table>
 
 <!-- markdownlint-enable MD013 -->
+
+<h2 id="released-kitchen-archive-cli-and-guest-checks">Released Kitchen archive, CLI and guest checks</h2>
+
+<p>The main baseline was <code class="highlighter-rouge">141da07865f5310dea24fe57401f15029fec5cc1</code> with
+Test Kitchen 4.2.1 and Parallels Desktop 27.1.0 (58756) on Apple Silicon.
+The archive probes used real local tar files and Kitchen’s normal create
+command. The wrong-provider archive failed metadata validation. The amd64
+archive passed metadata validation and reached the missing <code class="highlighter-rouge">config.pvs</code>
+diagnostic on main. An amd64-only manifest failed catalogue selection with
+<code class="highlighter-rouge">No box matches fixture 1.0 (parallels/arm64)</code>. The host inventory stayed
+unchanged through the negative cases and teardown cleared their state.
+On the same released path, <code class="highlighter-rouge">kitchen box doctor --checksum --json</code> found
+the matching ARM64 tuple and verified the archive checksum.</p>
+
+<p>The same probe against architecture fix
+<code class="highlighter-rouge">aeea7eb6f4685223bc43417d18822c2339c6ec79</code> rejected amd64 with
+<code class="highlighter-rouge">Box architecture "amd64" does not match host architecture arm64</code>.
+Parallels inventory remained unchanged. The regression uses a real archive
+and intercepts registration, proving the matching and field-omitting cases
+still reach the registration call.
+<a href="https://github.com/test-kitchen/kitchen-parallels/pull/35">Local-box architecture #35</a></p>
+
+<p>Ruby 3.4.13 installed the locally built driver into an isolated gem home
+with the existing Kitchen 4.2.1 dependencies. A synthetic version increment
+exercised upgrade and activation. <code class="highlighter-rouge">gem pristine</code> restored the installed
+file checksum after deliberate damage, and Kitchen reported the missing
+driver after both package versions were removed.</p>
+
+<p>The disposable guest on main did not obtain IPv4 with host-only DHCP, and
+the configured static retry timed out. The guest and hook scenarios reused
+one Ubuntu 24.04 ARM64 VM on released Kitchen with the reviewed IPv4
+candidate <code class="highlighter-rouge">5f85dfe54cdb5fd8a0626d9824389fb6aa5377f1</code>. No proposed core
+changes were loaded. <code class="highlighter-rouge">kitchen login</code> reported the <code class="highlighter-rouge">vagrant</code> account and a
+PTY. <code class="highlighter-rouge">kitchen exec</code> reported a remote exit of 23 and failed locally.
+<code class="highlighter-rouge">kitchen converge</code> transferred and ran a shell file that wrote
+<code class="highlighter-rouge">start,complete,start,failed,start,complete</code> across three attempts.
+A local and a remote hook each produced an intentional failure. The
+local failure prevented registration. The remote failure skipped
+provisioning and preserved the last successful Kitchen action. Both
+ran their finally hook. Recovery, verification and teardown completed,
+and the provider inventory returned to its baseline.
+<a href="https://github.com/test-kitchen/kitchen-parallels/pull/34">Static IPv4 #34</a></p>
+
+<p>The NET-04 follow-up used the combined MAC and IPv4 branches at
+<code class="highlighter-rouge">7fe4a27cbab774fda2da37de0e2ea03e8fd5c7c5</code> with the same released Kitchen.
+Two host-only guests had separate VM IDs, static IPv4 addresses and NIC
+MACs. Kitchen SSH reached both. Each guest received two ICMP replies from
+its peer and received a network-unreachable error when it tried the same
+external IPv4 TCP endpoint that the Mac reached. The first guest’s SSH
+connection succeeded after a Guest Tools diagnostic ping from that guest
+to the host. The second guest needed no diagnostic ping. Automatic SSH
+readiness on main and host-only DHCP remain open. Both guests were
+destroyed and the original inventory was restored.
+<a href="https://github.com/test-kitchen/kitchen-parallels/pull/33">MAC fix #33</a></p>
 
 <h2 id="img-07-reusable-box-identity">IMG-07 reusable-box identity</h2>
 
