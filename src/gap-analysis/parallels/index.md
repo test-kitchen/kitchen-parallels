@@ -13,10 +13,10 @@ unverified or depends on a draft. Earlier live results are identified separately
 
 | ID | Result | Parallels evidence and remaining work |
 | --- | --- | --- |
-| IMG-01 | Partial | Local box import, SSH and cleanup passed live. Verify wrong-provider and wrong-architecture rejection before registration. |
+| IMG-01 | Partial on main; rejection verified on #35 | Local import and SSH passed earlier. Main rejected a wrong provider before registration. [#35](https://github.com/test-kitchen/kitchen-parallels/pull/35) also rejected an explicit amd64 declaration on an arm64 host and preserved legacy metadata in the import regression. |
 | IMG-02 | Partial | The #32 URL template downloaded, booted and reached SSH with the proposed core URL support and #34. Released Kitchen still lacks the shared URL contract. #27 covers pinned catalogue downloads. |
 | IMG-03 | Partial | Exact local manifest selection exists. Core owns constraints, updates and retention of the active version. |
-| IMG-04 | Partial | Native ARM64 import passed. Verify incompatible and unavailable provider/architecture tuples through the common selector. |
+| IMG-04 | Verified for local catalogue checks | Kitchen checked the matching ARM64 archive's checksum. An amd64-only manifest returned the missing parallels/arm64 tuple on Apple Silicon and registered no VM. Native ARM64 import passed earlier. |
 | IMG-05 | Partial | #27 covers corrupt archives with a test HTTP server. Core owns credentials, redirects, proxies and catalogue fallback. |
 | IMG-06 | Partial | Earlier #27 live runs checked cache reuse and lease release. Core owns cache listing, pruning and reporting. |
 | IMG-07 | Partial on main; passed on the combined PRs | A live rerun with both proposed fixes passed without test-side MAC or IPv4 workarounds. Fresh imports received distinct VM IDs, SSH host keys and NIC MACs. Retry preserved both guests. Rebuilding Alpha changed only Alpha. |
@@ -26,40 +26,94 @@ unverified or depends on a draft. Earlier live results are identified separately
 | VM-04 | Partial | [Powered-off snapshot restore #24](https://github.com/test-kitchen/kitchen-parallels/pull/24) landed. Save, list and delete via the shared command remain open. Running-state restore is outside the advertised scope. |
 | VM-05 | Partial on main; passed with proposed core | Separate instances passed on Kitchen 4.2.1. With core #2157 and the Parallels draft lock, two separate creates of the same instance completed with one SSH-reachable VM and one saved UUID. Destroy removed both. |
 | VM-06 | Partial | Live project scoping, running/stopped/missing results and unchanged state passed on Kitchen 4.2.1. Failed inventory remains fixture evidence. The provider-scoped host inventory command is pending in core. |
-| VM-07 | Partial | Normal guest readiness passed live. [IPv4 #31](https://github.com/test-kitchen/kitchen-parallels/pull/31) covers exact-MAC lease selection. Verify a deliberately late guest and a timeout through Kitchen. |
+| VM-07 | Partial | Normal readiness passed earlier and #31 covers exact-MAC lease selection. The latest main probe reached a static IPv4 readiness timeout and cleaned up. A deliberately delayed successful readiness check remains unverified. |
 | VM-08 | Partial | [Hardware #20](https://github.com/test-kitchen/kitchen-parallels/pull/20) verified CPU and RAM override combinations on ARM64. GPU and GUI mode are outside the advertised override set. |
 | VM-09 | Partial | Additional disks are exposed. Verify separate disk ownership and cleanup with multiple guests before extending resize or media handling. |
 | VM-10 | Partial | Live isolation and running-dependent snapshot protection passed on [draft #23](https://github.com/test-kitchen/kitchen-parallels/pull/23). Stock Parallels accepted snapshot deletion with stopped dependants and removed disk references, but a previously bootable clone then entered UEFI setup. Safe detach is unverified. |
 | VM-11 | Gap | Verify whether guest hostname and graceful stop with a timeout can be offered reliably. |
-| NET-01 | Partial | The new live run used separate direct addresses and the configured user and key through `kitchen exec`. Interactive login remains to be verified against the reference checklist. |
+| NET-01 | Partial on main; login passed with #34 | Main previously reached separate direct SSH addresses. Released Kitchen logged into the IPv4 candidate's Ubuntu guest as vagrant in a PTY. |
 | NET-02 | N/A for the current Kitchen transport | The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests. |
 | NET-03 | Partial | [Networking #25](https://github.com/test-kitchen/kitchen-parallels/pull/25) verified explicit Shared TCP forwarding and cleanup live. The driver rejects duplicate Shared TCP rules. Fixtures cover retry after an uncertain add and preserving foreign rules. Live occupied-listener handling is unverified. UDP, configurable bind and automatic allocation are unsupported. |
-| NET-04 | Partial | #25 verified static Ubuntu IPv4 and Shared DHCP. A host-only peer and WAN isolation run is still needed. |
+| NET-04 | Partial on main; static peer traffic and WAN isolation verified with #33 and #34 | Main failed host-only IPv4 readiness. With both fixes, two single-NIC guests had distinct addresses and MACs, reached each other over ICMP and could not connect to the external IPv4 endpoint the Mac reached. The first SSH connection established after a guest-to-host diagnostic ping. |
 | NET-05 | Partial | #25 verified bridged SSH with an explicit key. Verify selected interface and address reporting. |
 | NET-06 | Partial | IPv4 detection uses adapter identity. Multiple adapters, MAC uniqueness and per-adapter routing remain unverified. |
 | NET-07 | Partial | The live run used a supplied key. Verify driver-managed key uniqueness and cleanup, plus agent and proxy behaviour where advertised. |
 | NET-08 | Partial | [WinRM #26](https://github.com/test-kitchen/kitchen-parallels/pull/26) verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. HTTPS certificate authentication has fixture coverage only. |
 | NET-09 | N/A | The driver offers no remote sharing feature. |
-| NET-10 | Partial | Live noninteractive command and correct-guest selection passed. Verify login, file contents and remote failure exit status. |
-| GUEST-01 | Partial | Kitchen owns provisioner ordering and reruns. Apply the UTM shell-marker and deliberate failure sequence. |
+| NET-10 | Partial on main; passed with #34 | Released Kitchen logged in over a PTY, uploaded and ran the shell provisioner, and failed the host command on remote exit 23. The main readiness timeout prevented this full run on the released driver. |
+| GUEST-01 | Verified with #34; main rerun pending | Released Kitchen ran the shell script, observed its deliberate failure, and successfully retried after clearing the trigger. The new main probe did not reach SSH readiness. |
 | GUEST-02 | Partial | [Apache smoke suites #21](https://github.com/test-kitchen/kitchen-parallels/pull/21) and the Windows shell check provide starting evidence. Record the covered provisioner and guest combinations. |
-| GUEST-03 | Partial | Kitchen owns hooks. The linked draft relies on the core lifecycle wrapper. Verify supported hook phases and a recorded failure. |
+| GUEST-03 | Partial on main; passed with #34 | Main and released Kitchen ran finally after a local pre-create failure. With #34, the expected create, converge, verify and destroy hooks ran in order. A remote pre-converge failure ran finally, skipped provisioning and retained the last successful action. |
 | GUEST-04 | Partial | Native shared folders exist. Verify read/write direction, ownership and behaviour after reboot. |
 | GUEST-05 | Partial | Rsync uploads exist. Verify exclusions, repeat sync and the advertised deletion policy. |
 | GUEST-06 | Gap | There is no provider first-boot seed workflow in the inspected implementation. Establish a guest/image contract before adding it. |
 | GUEST-07 | N/A | Installer caching is outside the driver's advertised features. |
 | GUEST-08 | Gap | Hostname and hosts-file changes and mount recovery still need evidence or a supported contract. |
 | GUEST-09 | N/A | Native driver has no Vagrantfile generation. Typed provider settings are covered in their own rows. |
-| TOOL-01 | Partial | Kitchen loaded both configs and targeted the selected instances in the live run. Verify failure output and effective config through the shared tooling. |
+| TOOL-01 | Verified with the local gem | Kitchen 4.2.1 generated the Parallels project, parsed list JSON, showed the effective box and network in diagnose, and recorded the missing tuple and wrong provider in the instance log. |
 | TOOL-02 | Partial | Status and doctor exist. Check the effective endpoint and distinguish running from stale state. |
 | TOOL-03 | Gap | No binary override or dry run confirmed. |
-| TOOL-04 | Partial | Gem packaging and discovery exist. Follow the UTM isolated install, update, repair and uninstall checklist. |
+| TOOL-04 | Verified for local packages | An isolated gem home loaded 0.1.0 then a synthetic 0.1.1, recovered from a deliberate installed-file failure with gem pristine, and stopped discovering the driver after uninstall. Registry-backed updates remain open. |
 | TOOL-05 | N/A | Registry publication and account administration belong to the registry. |
 | TOOL-06 | N/A | No deployment integration is advertised. |
 | TOOL-07 | N/A | Parallels is a single-backend driver. |
 | TOOL-08 | N/A | No extension claims were identified. |
 
 <!-- markdownlint-enable MD013 -->
+
+## Released Kitchen archive, CLI and guest checks
+
+The main baseline was `141da07865f5310dea24fe57401f15029fec5cc1` with
+Test Kitchen 4.2.1 and Parallels Desktop 27.1.0 (58756) on Apple Silicon.
+The archive probes used real local tar files and Kitchen's normal create
+command. The wrong-provider archive failed metadata validation. The amd64
+archive passed metadata validation and reached the missing `config.pvs`
+diagnostic on main. An amd64-only manifest failed catalogue selection with
+`No box matches fixture 1.0 (parallels/arm64)`. The host inventory stayed
+unchanged through the negative cases and teardown cleared their state.
+On the same released path, `kitchen box doctor --checksum --json` found
+the matching ARM64 tuple and verified the archive checksum.
+
+The same probe against architecture fix
+`aeea7eb6f4685223bc43417d18822c2339c6ec79` rejected amd64 with
+`Box architecture "amd64" does not match host architecture arm64`.
+Parallels inventory remained unchanged. The regression uses a real archive
+and intercepts registration, proving the matching and field-omitting cases
+still reach the registration call.
+[Local-box architecture #35](https://github.com/test-kitchen/kitchen-parallels/pull/35)
+
+Ruby 3.4.13 installed the locally built driver into an isolated gem home
+with the existing Kitchen 4.2.1 dependencies. A synthetic version increment
+exercised upgrade and activation. `gem pristine` restored the installed
+file checksum after deliberate damage, and Kitchen reported the missing
+driver after both package versions were removed.
+
+The disposable guest on main did not obtain IPv4 with host-only DHCP, and
+the configured static retry timed out. The guest and hook scenarios reused
+one Ubuntu 24.04 ARM64 VM on released Kitchen with the reviewed IPv4
+candidate `5f85dfe54cdb5fd8a0626d9824389fb6aa5377f1`. No proposed core
+changes were loaded. `kitchen login` reported the `vagrant` account and a
+PTY. `kitchen exec` reported a remote exit of 23 and failed locally.
+`kitchen converge` transferred and ran a shell file that wrote
+`start,complete,start,failed,start,complete` across three attempts.
+A local and a remote hook each produced an intentional failure. The
+local failure prevented registration. The remote failure skipped
+provisioning and preserved the last successful Kitchen action. Both
+ran their finally hook. Recovery, verification and teardown completed,
+and the provider inventory returned to its baseline.
+[Static IPv4 #34](https://github.com/test-kitchen/kitchen-parallels/pull/34)
+
+The NET-04 follow-up used the combined MAC and IPv4 branches at
+`7fe4a27cbab774fda2da37de0e2ea03e8fd5c7c5` with the same released Kitchen.
+Two host-only guests had separate VM IDs, static IPv4 addresses and NIC
+MACs. Kitchen SSH reached both. Each guest received two ICMP replies from
+its peer and received a network-unreachable error when it tried the same
+external IPv4 TCP endpoint that the Mac reached. The first guest's SSH
+connection succeeded after a Guest Tools diagnostic ping from that guest
+to the host. The second guest needed no diagnostic ping. Automatic SSH
+readiness on main and host-only DHCP remain open. Both guests were
+destroyed and the original inventory was restored.
+[MAC fix #33](https://github.com/test-kitchen/kitchen-parallels/pull/33)
 
 ## IMG-07 reusable-box identity
 
