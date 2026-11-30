@@ -100,7 +100,11 @@ describe Kitchen::Driver::Parallels do
         commands << args
         case args.first
         when "list"
-          args.include?("--info") ? "[{}]" : JSON.generate([vm].compact)
+          if args.include?("--info")
+            JSON.generate([{ "Hardware" => { "net0" => { "type" => "host" }, "net1" => { "type" => "bridged" }, "hdd0" => {} } }])
+          else
+            JSON.generate([vm].compact)
+          end
         when "register"
           state = Kitchen::StateFile.new(root, instance.name).read
           assert state[:parallels_first_boot], "first boot must be saved before registration"
@@ -116,6 +120,10 @@ describe Kitchen::Driver::Parallels do
               _(error.cause.message).must_equal "boot intercepted"
             end
 
+            vm[:status] = "stopped"
+            error = assert_raises(Kitchen::InstanceFailure) { instance.create }
+            _(error.cause.message).must_equal "boot intercepted"
+
             vm = nil
             error = assert_raises(Kitchen::InstanceFailure) { instance.create }
             _(error.cause.message).must_equal "boot intercepted"
@@ -128,9 +136,12 @@ describe Kitchen::Driver::Parallels do
       cold_boot = [
         ["stop", uuid, "--drop-state"],
         ["set", uuid] + %w{--startup-view headless --shf-host off --smart-mount off --cpus 3},
+        ["set", uuid, "--device-set", "net0", "--mac", "auto"],
+        ["set", uuid, "--device-set", "net1", "--mac", "auto"],
         ["start", uuid],
       ]
-      _(power_and_settings).must_equal(cold_boot + [["resume", uuid]] + cold_boot)
+      restart = [cold_boot[1], cold_boot.last]
+      _(power_and_settings).must_equal(cold_boot + [["resume", uuid]] + restart + cold_boot)
     end
   end
 

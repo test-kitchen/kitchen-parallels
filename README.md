@@ -16,6 +16,10 @@ Run one instance at a time from a base image that shares its DHCP client ID
 across copies. For concurrent instances, prepare the guest to obtain an address
 using the NIC's MAC address or another unique DHCP client ID.
 
+On the first cold boot of an imported box, Kitchen asks Parallels to generate
+fresh MAC addresses for its virtual NICs. Use a shut-down template to exercise
+this path. Guest profiles that match a fixed MAC must accept the new address.
+
 ## Install from this checkout
 
 Run `bundle install` in this checkout to install Test Kitchen and the

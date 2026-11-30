@@ -435,7 +435,7 @@ module Kitchen
         settings.push("--memsize", config[:memory].to_s) if config[:memory]
         prlctl("set", uuid, *settings)
         configure_network(uuid, network)
-        configure_hardware(uuid, volumes, imported: imported)
+        configure_hardware(uuid, volumes, imported: imported, first_boot: first_boot)
         prlctl("start", uuid)
       end
 
