@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>4. Record current transport contract · Test Kitchen development</title>
+  <link rel="stylesheet" href="/kitchen-parallels/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/kitchen-parallels/">Test Kitchen <span>Development</span></a>
+      <nav aria-label="Main">
+        <a href="/kitchen-parallels/progress/">Progress</a>
+        <a href="/kitchen-parallels/docs/">Docs</a>
+        <a href="/kitchen-parallels/decisions/">Decisions</a>
+        <a href="/kitchen-parallels/gap-analysis/">Gap analysis</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    <h1 id="4-record-current-transport-contract">4. Record current transport contract</h1>
+
+<p>Date: 2026-06-18</p>
+
+<h2 id="status">Status</h2>
+
+<p>Accepted</p>
+
+<h2 id="context">Context</h2>
+
+<p>Test Kitchen supports external transports through Ruby plugins. Transports are
+the current boundary for command execution, file upload and download, login
+commands, and connection reuse. Provisioners, verifiers, remote lifecycle hooks,
+and login commands all depend on this surface.</p>
+
+<p>The current transport contract is not a language-neutral protocol. It is the
+Ruby object surface implemented by <code class="highlighter-rouge">Kitchen::Transport::Base</code>, its nested
+connection class, the built-in transports, and the call sites that consume them.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p>We will document the current transport contract as it exists today.</p>
+
+<p>Transports are Ruby plugins loaded by name. <code class="highlighter-rouge">Kitchen::Transport.for_plugin</code>
+delegates to the shared plugin loader, which requires <code class="highlighter-rouge">kitchen/transport/&lt;name&gt;</code>,
+resolves a class under <code class="highlighter-rouge">Kitchen::Transport</code>, and initializes it with a config
+hash.</p>
+
+<p>Kitchen finalizes each transport with <code class="highlighter-rouge">finalize_config!(instance)</code> before use.
+Finalization gives the transport access to the <code class="highlighter-rouge">Kitchen::Instance</code>, lazy
+configuration, diagnostics, logging helpers, dependency checks, validations, and
+path expansion.</p>
+
+<p>The required transport method is:</p>
+
+<ul>
+  <li><code class="highlighter-rouge">connection(state)</code></li>
+</ul>
+
+<p>The <code class="highlighter-rouge">connection</code> method should return or yield a connection object. Current core
+call sites use block form, but Kitchen does not automatically close the
+connection after the block. Transports own connection caching, reuse, closing,
+and cleanup.</p>
+
+<p>The connection object is expected to support:</p>
+
+<ul>
+  <li><code class="highlighter-rouge">execute(command)</code></li>
+  <li><code class="highlighter-rouge">execute_with_retry(command, retryable_exit_codes, max_retries, wait_time)</code></li>
+  <li><code class="highlighter-rouge">upload(locals, remote)</code></li>
+  <li><code class="highlighter-rouge">download(remotes, local)</code></li>
+  <li><code class="highlighter-rouge">login_command</code></li>
+  <li><code class="highlighter-rouge">close</code></li>
+  <li><code class="highlighter-rouge">wait_until_ready</code></li>
+</ul>
+
+<p>In practice, <code class="highlighter-rouge">execute(nil)</code> is expected to be a silent no-op. Non-zero command
+exits should be represented as <code class="highlighter-rouge">Kitchen::Transport::TransportFailed</code> or a
+subclass with an <code class="highlighter-rouge">exit_code</code> when possible. Provisioners and verifiers translate
+transport failures into <code class="highlighter-rouge">Kitchen::ActionFailed</code>.</p>
+
+<p>Built-in SSH and WinRM transports merge configuration and state so state values
+override config values for connection details such as host, port, username, and
+password. This state-over-config behavior is part of the practical current
+contract.</p>
+
+<p>We will add the user-facing documentation note at
+<code class="highlighter-rouge">docs/content/docs/reference/current-transport-contract.md</code>.</p>
+
+<h2 id="consequences">Consequences</h2>
+
+<p>This records the command, file, login, state, and failure behavior that external
+transport authors must understand today.</p>
+
+<p>Future work can use this record to decide whether Kitchen should keep transport
+ownership for external providers, expose a smaller serialized command/file API,
+or define a clearer connection lifecycle and error model.</p>
+
+<p><a href="https://github.com/test-kitchen/test-kitchen/blob/71068e551a26325550862711c55f2b171a2b9dd7/docs/adr/0004-record-current-transport-contract.md">Decision source on GitHub</a></p>
+
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">Test Kitchen development · <a href="https://github.com/test-kitchen">GitHub organisation</a></div>
+  </footer>
+</body>
+</html>

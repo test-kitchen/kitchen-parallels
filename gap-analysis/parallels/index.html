@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Parallels capability evidence · Test Kitchen development</title>
+  <link rel="stylesheet" href="/kitchen-parallels/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/kitchen-parallels/">Test Kitchen <span>Development</span></a>
+      <nav aria-label="Main">
+        <a href="/kitchen-parallels/progress/">Progress</a>
+        <a href="/kitchen-parallels/docs/">Docs</a>
+        <a href="/kitchen-parallels/decisions/">Decisions</a>
+        <a href="/kitchen-parallels/gap-analysis/">Gap analysis</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    <h1 id="parallels-capability-evidence">Parallels capability evidence</h1>
+
+<p>Current main tested at <code class="highlighter-rouge">141da07865f5310dea24fe57401f15029fec5cc1</code> on
+Parallels Desktop 27.1.0 (58756), with Test Kitchen 4.2.1 and a local Ubuntu
+24.04 ARM64 box. “Partial” means part of the shared scenario remains
+unverified or depends on a draft. Earlier live results are identified separately.</p>
+
+<!-- markdownlint-disable MD013 -->
+
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Result</th>
+      <th>Parallels evidence and remaining work</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>IMG-01</td>
+      <td>Partial</td>
+      <td>Local box import, SSH and cleanup passed live. Verify wrong-provider and wrong-architecture rejection before registration.</td>
+    </tr>
+    <tr>
+      <td>IMG-02</td>
+      <td>Partial</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/27">Draft #27</a> covers pinned URL downloads through core. Confirm the current core pin live.</td>
+    </tr>
+    <tr>
+      <td>IMG-03</td>
+      <td>Partial</td>
+      <td>Exact local manifest selection exists. Core owns constraints, updates and retention of the active version.</td>
+    </tr>
+    <tr>
+      <td>IMG-04</td>
+      <td>Partial</td>
+      <td>Native ARM64 import passed. Verify incompatible and unavailable provider/architecture tuples through the common selector.</td>
+    </tr>
+    <tr>
+      <td>IMG-05</td>
+      <td>Partial</td>
+      <td>#27 covers corrupt archives with a test HTTP server. Core owns credentials, redirects, proxies and catalogue fallback.</td>
+    </tr>
+    <tr>
+      <td>IMG-06</td>
+      <td>Partial</td>
+      <td>Earlier #27 live runs checked cache reuse and lease release. Core owns cache listing, pruning and reporting.</td>
+    </tr>
+    <tr>
+      <td>IMG-07</td>
+      <td>Partial</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/22">Stopped-instance packaging #22</a> landed. Run a clean export/import/boot round trip.</td>
+    </tr>
+    <tr>
+      <td>VM-01</td>
+      <td>Partial</td>
+      <td>Live create and destroy passed, with distinct UUIDs during the two-guest run. Verify running versus stale status through core.</td>
+    </tr>
+    <tr>
+      <td>VM-02</td>
+      <td>Gap</td>
+      <td>Implement provider halt/reload/reboot when core defines the operations. Verify disk retention and the supported hardware changes.</td>
+    </tr>
+    <tr>
+      <td>VM-03</td>
+      <td>Gap</td>
+      <td>Startup can resume a guest. Public suspend/resume operations still need the shared contract and resumed-state evidence.</td>
+    </tr>
+    <tr>
+      <td>VM-04</td>
+      <td>Partial</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/24">Powered-off snapshot restore #24</a> landed. Save, list and delete via the shared command remain open. Running-state restore is outside the advertised scope.</td>
+    </tr>
+    <tr>
+      <td>VM-05</td>
+      <td>Partial</td>
+      <td>Different instances passed live on Kitchen 4.2.1. Two processes creating the same instance still need to prove one provider VM, one saved identity and clean teardown. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/23">Draft #23</a> tests create versus destroy with an earlier pinned hook. The proposed <a href="https://github.com/test-kitchen/test-kitchen/pull/2157">core contract #2157</a> remains pending for Parallels.</td>
+    </tr>
+    <tr>
+      <td>VM-06</td>
+      <td>Partial</td>
+      <td>Released-core CLI fixtures distinguish running, missing and indeterminate results without writing state. The live two-instance project status and external-VM exclusion checks remain open. The provider-scoped host inventory command is pending in core.</td>
+    </tr>
+    <tr>
+      <td>VM-07</td>
+      <td>Partial</td>
+      <td>Normal guest readiness passed live. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/31">IPv4 #31</a> covers exact-MAC lease selection. Verify a deliberately late guest and a timeout through Kitchen.</td>
+    </tr>
+    <tr>
+      <td>VM-08</td>
+      <td>Partial</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/20">Hardware #20</a> verified CPU and RAM override combinations on ARM64. GPU and GUI mode are outside the advertised override set.</td>
+    </tr>
+    <tr>
+      <td>VM-09</td>
+      <td>Partial</td>
+      <td>Additional disks are exposed. Verify separate disk ownership and cleanup with multiple guests before extending resize or media handling.</td>
+    </tr>
+    <tr>
+      <td>VM-10</td>
+      <td>Partial</td>
+      <td>Live isolation and running-dependent snapshot protection passed on <a href="https://github.com/test-kitchen/kitchen-parallels/pull/23">draft #23</a> with its pinned core. The draft still conflicts with main and needs the core hook.</td>
+    </tr>
+    <tr>
+      <td>VM-11</td>
+      <td>Gap</td>
+      <td>Verify whether guest hostname and graceful stop with a timeout can be offered reliably.</td>
+    </tr>
+    <tr>
+      <td>NET-01</td>
+      <td>Partial</td>
+      <td>The new live run used separate direct addresses and the configured user and key through <code class="highlighter-rouge">kitchen exec</code>. Interactive login remains to be verified against the reference checklist.</td>
+    </tr>
+    <tr>
+      <td>NET-02</td>
+      <td>N/A for the current Kitchen transport</td>
+      <td>The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests.</td>
+    </tr>
+    <tr>
+      <td>NET-03</td>
+      <td>Partial</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/25">Networking #25</a> verified explicit Shared TCP forwarding and cleanup live. The driver rejects duplicate Shared TCP rules. Fixtures cover retry after an uncertain add and preserving foreign rules. Live occupied-listener handling is unverified. UDP, configurable bind and automatic allocation are unsupported.</td>
+    </tr>
+    <tr>
+      <td>NET-04</td>
+      <td>Partial</td>
+      <td>#25 verified static Ubuntu IPv4 and Shared DHCP. A host-only peer and WAN isolation run is still needed.</td>
+    </tr>
+    <tr>
+      <td>NET-05</td>
+      <td>Partial</td>
+      <td>#25 verified bridged SSH with an explicit key. Verify selected interface and address reporting.</td>
+    </tr>
+    <tr>
+      <td>NET-06</td>
+      <td>Partial</td>
+      <td>IPv4 detection uses adapter identity. Multiple adapters, MAC uniqueness and per-adapter routing remain unverified.</td>
+    </tr>
+    <tr>
+      <td>NET-07</td>
+      <td>Partial</td>
+      <td>The live run used a supplied key. Verify driver-managed key uniqueness and cleanup, plus agent and proxy behaviour where advertised.</td>
+    </tr>
+    <tr>
+      <td>NET-08</td>
+      <td>Partial</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. HTTPS certificate authentication has fixture coverage only.</td>
+    </tr>
+    <tr>
+      <td>NET-09</td>
+      <td>N/A</td>
+      <td>The driver offers no remote sharing feature.</td>
+    </tr>
+    <tr>
+      <td>NET-10</td>
+      <td>Partial</td>
+      <td>Live noninteractive command and correct-guest selection passed. Verify login, file contents and remote failure exit status.</td>
+    </tr>
+    <tr>
+      <td>GUEST-01</td>
+      <td>Partial</td>
+      <td>Kitchen owns provisioner ordering and reruns. Apply the UTM shell-marker and deliberate failure sequence.</td>
+    </tr>
+    <tr>
+      <td>GUEST-02</td>
+      <td>Partial</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/21">Apache smoke suites #21</a> and the Windows shell check provide starting evidence. Record the covered provisioner and guest combinations.</td>
+    </tr>
+    <tr>
+      <td>GUEST-03</td>
+      <td>Partial</td>
+      <td>Kitchen owns hooks. The linked draft relies on the core lifecycle wrapper. Verify supported hook phases and a recorded failure.</td>
+    </tr>
+    <tr>
+      <td>GUEST-04</td>
+      <td>Partial</td>
+      <td>Native shared folders exist. Verify read/write direction, ownership and behaviour after reboot.</td>
+    </tr>
+    <tr>
+      <td>GUEST-05</td>
+      <td>Partial</td>
+      <td>Rsync uploads exist. Verify exclusions, repeat sync and the advertised deletion policy.</td>
+    </tr>
+    <tr>
+      <td>GUEST-06</td>
+      <td>Gap</td>
+      <td>There is no provider first-boot seed workflow in the inspected implementation. Establish a guest/image contract before adding it.</td>
+    </tr>
+    <tr>
+      <td>GUEST-07</td>
+      <td>N/A</td>
+      <td>Installer caching is outside the driver’s advertised features.</td>
+    </tr>
+    <tr>
+      <td>GUEST-08</td>
+      <td>Gap</td>
+      <td>Hostname and hosts-file changes and mount recovery still need evidence or a supported contract.</td>
+    </tr>
+    <tr>
+      <td>GUEST-09</td>
+      <td>N/A</td>
+      <td>Native driver has no Vagrantfile generation. Typed provider settings are covered in their own rows.</td>
+    </tr>
+    <tr>
+      <td>TOOL-01</td>
+      <td>Partial</td>
+      <td>Kitchen loaded both configs and targeted the selected instances in the live run. Verify failure output and effective config through the shared tooling.</td>
+    </tr>
+    <tr>
+      <td>TOOL-02</td>
+      <td>Partial</td>
+      <td>Status and doctor exist. Check the effective endpoint and distinguish running from stale state.</td>
+    </tr>
+    <tr>
+      <td>TOOL-03</td>
+      <td>Gap</td>
+      <td>No binary override or dry run confirmed.</td>
+    </tr>
+    <tr>
+      <td>TOOL-04</td>
+      <td>Partial</td>
+      <td>Gem packaging and discovery exist. Follow the UTM isolated install, update, repair and uninstall checklist.</td>
+    </tr>
+    <tr>
+      <td>TOOL-05</td>
+      <td>N/A</td>
+      <td>Registry publication and account administration belong to the registry.</td>
+    </tr>
+    <tr>
+      <td>TOOL-06</td>
+      <td>N/A</td>
+      <td>No deployment integration is advertised.</td>
+    </tr>
+    <tr>
+      <td>TOOL-07</td>
+      <td>N/A</td>
+      <td>Parallels is a single-backend driver.</td>
+    </tr>
+    <tr>
+      <td>TOOL-08</td>
+      <td>N/A</td>
+      <td>No extension claims were identified.</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- markdownlint-enable MD013 -->
+
+<h2 id="vm-05-creation-and-ssh-identity">VM-05 creation and SSH identity</h2>
+
+<h3 id="different-instances-on-released-kitchen">Different instances on released Kitchen</h3>
+
+<p>Use two suites, one Ubuntu 24.04 ARM64 box, Shared networking and one
+configured SSH user. Run <code class="highlighter-rouge">kitchen create alpha-parallel-linux</code>, confirm beta has
+neither state nor a VM, and destroy alpha. Run
+<code class="highlighter-rouge">kitchen create all --concurrency=2</code>. Compare saved provider UUIDs and SSH
+hostnames. Through each Kitchen instance, write its name to the same path inside
+the guest, then read back each expected name. Run
+<code class="highlighter-rouge">kitchen destroy all --concurrency=2</code> and compare VM inventory and Kitchen state
+to the pre-run baseline.</p>
+
+<p>Kitchen owns targeting, scheduling and dispatch. Parallels owns UUID
+registration, guest address discovery and VM cleanup. The live run verifies
+concurrent Kitchen actions. The timing of the two hypervisor start calls was
+outside this measurement.</p>
+
+<p>The two guest boot IDs differed. Kitchen returned both expected marker values
+through the configured <code class="highlighter-rouge">vagrant</code> SSH account.</p>
+
+<h3 id="two-processes-targeting-one-instance">Two processes targeting one instance</h3>
+
+<p>Draft #23’s regression test uses a forked create and a destroy. It shows that
+the driver holds its instance lock before the first state file appears and
+through the final state write. Destroy receives the saved create token and
+removes the state. The test uses simulated driver actions and the draft’s
+earlier pinned lifecycle hook. The one-VM guarantee for two real create
+processes remains unverified on both released Kitchen and the proposed managed
+VM contract. <a href="https://github.com/test-kitchen/kitchen-parallels/blob/95b53c573b033cf83bde9718fde034d263920012/spec/parallels_spec.rb#L331">Draft regression test</a></p>
+
+<p>When the Parallels adapter uses the proposed contract, start two independent
+Kitchen processes against the same fresh instance and overlap their create
+attempts. Verify the lock is acquired before saved state is read, both callers
+converge on one saved provider UUID, and the backend contains exactly one new
+VM. Destroy the instance and check that the VM and its state are gone.</p>
+
+<h2 id="vm-06-project-status-and-provider-inventory">VM-06 project status and provider inventory</h2>
+
+<p>On Parallels main, the released-core CLI fixtures query <code class="highlighter-rouge">kitchen list --live
+--json</code> against simulated inventory. Running and confirmed missing are
+distinct from a failed inventory command or malformed record, which produces
+<code class="highlighter-rouge">unknown</code>. The fixtures check that the query preserves saved state.
+<a href="https://github.com/test-kitchen/kitchen-parallels/blob/141da07865f5310dea24fe57401f15029fec5cc1/spec/diagnostics_spec.rb">Diagnostics fixtures</a></p>
+
+<p>The live acceptance run still needs two configured instances, one absent, and
+a VM outside the project. Check that project status includes only the
+configured instances and reflects backend start, stop and deletion. Check that
+failed inventory leaves state intact and reports an indeterminate result.
+When core exposes provider-scoped host inventory, verify it includes the
+external VM with its provider identity and live state. Parallels supplies
+backend records. Core owns dispatch and presentation.</p>
+
+<h2 id="net-03-service-forwarding">NET-03 service forwarding</h2>
+
+<p>The driver installs an explicit Shared TCP rule and leaves Kitchen SSH on the
+guest IP. Its fixed-port conflict check examines existing Shared TCP rules.
+There is no live evidence that a collision with an unrelated macOS listener
+preserves that service. The actual listener bind and reachability from a second
+host are also unverified. UDP dispatch, configurable host bind and automatic
+port selection are outside current support.</p>
+
+<p>On main, the uncertain-add fixture records one add, then retries after a
+simulated lost reply. The retry adopts the exact existing rule. Destroy
+removes that rule and retains the foreign rule. A separate fixture preserves
+cleanup state across unavailable or malformed inventory. The prior live run
+verified removal of the exact temporary TCP rule.
+<a href="https://github.com/test-kitchen/kitchen-parallels/blob/141da07865f5310dea24fe57401f15029fec5cc1/spec/network_spec.rb#L111">Networking fixtures</a></p>
+
+<h2 id="linked-clones-on-23">Linked clones on #23</h2>
+
+<p>Tested draft head <code class="highlighter-rouge">95b53c573b033cf83bde9718fde034d263920012</code> with its exact CI
+core pin <code class="highlighter-rouge">7fc81c995e2b432b18501e9e7009326840b221a9</code>. An unprepared disposable
+Ubuntu snapshot let the first linked clone connect. The second reported the same
+IPv4 address, and the driver refused to proceed to SSH. Both clones and the test
+base were cleaned up. The draft already documents the need for a per-guest DHCP
+identity.</p>
+
+<p>On a fresh test base configured with Netplan <code class="highlighter-rouge">dhcp-identifier: mac</code> before
+shutdown and snapshot, both clones reached SSH. The base and the two clones had
+separate provider UUIDs and disk paths. Both clone disk descriptors pointed to
+the base snapshot’s disk image. Changing the marker in the first clone left the
+second clone’s marker intact. After Kitchen destroyed both clones, the snapshot
+remained in the inventory. The base booted with its original marker and two
+CPUs, verified through Parallels Tools. Its saved Kitchen SSH endpoint was stale
+after the native restart, so that SSH command timed out. Kitchen then removed
+the disposable base and its state.</p>
+
+<p>The final run asserted the paths in both disk descriptors, saw three CPUs in
+the first clone and two CPUs in the second, and confirmed separate guest marker
+values. Parallels refused to delete the source snapshot while both dependent
+clones were running and named a clone that had to be shut down. Protection with
+stopped dependants remains unverified. After clone teardown, the source
+snapshot remained present and the base booted with its original marker and two
+CPUs. The run exited successfully and restored the original VM inventory.</p>
+
+<h2 id="sequencing">Sequencing</h2>
+
+<ul>
+  <li>Keep VM-10 on #23 and image download coverage on #27. #23 currently conflicts
+with Parallels main. The original core lifecycle PR is closed. Core main and
+the latest release, v4.2.1, lack the hook. The draft pin works for verification.
+#27 has a different CI core pin from its earlier live run.
+<a href="https://github.com/test-kitchen/test-kitchen/pull/2153">Core lifecycle PR</a></li>
+  <li>Different-instance creation and direct SSH identity passed on main without a
+driver change. Same-instance process coordination remains open under VM-05.
+Host-only peer and WAN isolation (NET-04) is the next useful Parallels
+network check. Use its own PR if the check exposes a provider gap. Keep shared
+command work in core.</li>
+</ul>
+
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">Test Kitchen development · <a href="https://github.com/test-kitchen">GitHub organisation</a></div>
+  </footer>
+</body>
+</html>

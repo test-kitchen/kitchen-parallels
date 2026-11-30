@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Track managed VMs by UTM UUID · Test Kitchen development</title>
+  <link rel="stylesheet" href="/kitchen-parallels/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/kitchen-parallels/">Test Kitchen <span>Development</span></a>
+      <nav aria-label="Main">
+        <a href="/kitchen-parallels/progress/">Progress</a>
+        <a href="/kitchen-parallels/docs/">Docs</a>
+        <a href="/kitchen-parallels/decisions/">Decisions</a>
+        <a href="/kitchen-parallels/gap-analysis/">Gap analysis</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    <h1 id="track-managed-vms-by-utm-uuid">Track managed VMs by UTM UUID</h1>
+
+<p>Status: Accepted</p>
+
+<p>Each Kitchen instance imports its own copy of a UTM bundle through UTM’s documented automation interface. Kitchen checkpoints the returned UTM UUID before boot and uses it to identify the managed VM during retries and teardown.</p>
+
+<p>UTM display names can change. Using the UUID lets Kitchen recognise a renamed VM and avoids deleting a different VM with the same display name. The driver must preserve sufficient state to recover safely if import succeeds before the UUID is saved.</p>
+
+<p><a href="https://github.com/test-kitchen/kitchen-utm/blob/cba90e604b51db5b9dca81f5a8619d8c42fc16d6/docs/adr/0001-track-managed-vms-by-utm-uuid.md">Decision source on GitHub</a></p>
+
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">Test Kitchen development · <a href="https://github.com/test-kitchen">GitHub organisation</a></div>
+  </footer>
+</body>
+</html>

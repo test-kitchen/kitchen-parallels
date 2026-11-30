@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Managed VM lifecycle · Test Kitchen development</title>
+  <link rel="stylesheet" href="/kitchen-parallels/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/kitchen-parallels/">Test Kitchen <span>Development</span></a>
+      <nav aria-label="Main">
+        <a href="/kitchen-parallels/progress/">Progress</a>
+        <a href="/kitchen-parallels/docs/">Docs</a>
+        <a href="/kitchen-parallels/decisions/">Decisions</a>
+        <a href="/kitchen-parallels/gap-analysis/">Gap analysis</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    <h1 id="managed-vm-lifecycle">Managed VM lifecycle</h1>
+
+<p>This is a proposed contract for maintainer review.</p>
+
+<p>When you run <code class="highlighter-rouge">kitchen create</code> or <code class="highlighter-rouge">kitchen destroy</code>, Kitchen loads the
+configured driver. For drivers on the existing path, Kitchen calls
+<code class="highlighter-rouge">create(state)</code> or <code class="highlighter-rouge">destroy(state)</code> directly. For an opted-in driver, the
+driver acquires an instance lock before Kitchen reads saved state. Kitchen
+then runs the managed lifecycle under that lock.</p>
+
+<h2 id="create-a-vm">Create a VM</h2>
+
+<ol>
+  <li>Kitchen saves a recovery locator before asking the driver to create a VM.
+If create was interrupted, Kitchen asks the driver to look up the original
+VM first.</li>
+  <li>The driver finds or creates the VM. Kitchen saves the stable ID as soon as
+the driver confirms it.</li>
+  <li>Kitchen waits for the VM to become visible if necessary. The driver then
+starts the VM and prepares the guest.</li>
+</ol>
+
+<h2 id="destroy-a-vm">Destroy a VM</h2>
+
+<ol>
+  <li>The driver finds the original VM by its saved ID, or by the recovery
+locator if create was interrupted before Kitchen saved the ID.</li>
+  <li>The driver removes the VM if it is present. Kitchen waits for confirmation
+that it is gone.</li>
+  <li>The driver finishes cleaning up associated resources. Kitchen clears the
+saved state after cleanup succeeds.</li>
+</ol>
+
+<h2 id="handle-uncertainty-or-failure">Handle uncertainty or failure</h2>
+
+<p>Kitchen checks again when the driver reports uncertainty about whether the
+VM exists, or when the VM is still visible after deletion was requested.
+If the deadline expires, the operator needs to intervene, or cleanup fails,
+Kitchen keeps the saved progress and reports the instance and the next step.
+The driver releases the instance lock after state updates and lifecycle hooks,
+including when an action fails.</p>
+
+<p><a href="https://github.com/test-kitchen/test-kitchen/blob/a113db553393e80bb08b50f733a030aed786f4df/docs/content/docs/reference/managed-vm-lifecycle.md">Source on GitHub</a></p>
+
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">Test Kitchen development · <a href="https://github.com/test-kitchen">GitHub organisation</a></div>
+  </footer>
+</body>
+</html>

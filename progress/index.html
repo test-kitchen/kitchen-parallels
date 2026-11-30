@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Progress · Test Kitchen development</title>
+  <link rel="stylesheet" href="/kitchen-parallels/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/kitchen-parallels/">Test Kitchen <span>Development</span></a>
+      <nav aria-label="Main">
+        <a href="/kitchen-parallels/progress/">Progress</a>
+        <a href="/kitchen-parallels/docs/">Docs</a>
+        <a href="/kitchen-parallels/decisions/">Decisions</a>
+        <a href="/kitchen-parallels/gap-analysis/">Gap analysis</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    <h1 id="progress">Progress</h1>
+
+<p>Snapshot from 30 November 2026. The linked issues and pull requests carry the latest status.</p>
+
+<h2 id="utm">UTM</h2>
+
+<p>UTM is the first reference driver. Live Linux runs verify distinct SSH guests, guest isolation and cleanup. The remaining checks feed the shared test criteria for each driver.</p>
+
+<p><a href="https://github.com/test-kitchen/kitchen-utm/pulls">UTM development and pull requests</a></p>
+
+<h2 id="parallels">Parallels</h2>
+
+<p>Two different instances created concurrently from one image, reached separate SSH guests and cleaned up on Kitchen 4.2.1. The linked-clone draft verified guest and disk isolation with pinned core, including protection of the source snapshot while the clones ran. Same-instance coordination and live host-only isolation remain open.</p>
+
+<p><a href="https://github.com/test-kitchen/kitchen-parallels/pull/23">Linked-clone draft</a></p>
+
+<h2 id="virtualbox">VirtualBox</h2>
+
+<p>The driver rollout tracker records the evidence and remaining checks for all capability IDs, including network isolation and parallel creation.</p>
+
+<p><a href="https://github.com/test-kitchen/kitchen-virtualbox/issues/36">VirtualBox rollout tracker</a></p>
+
+<h2 id="test-kitchen-core">Test Kitchen core</h2>
+
+<p>The managed VM lifecycle proposal gives drivers a common way to coordinate instance state and decide when a failed action can be retried. The proposal is tracked independently of the driver releases.</p>
+
+<p><a href="https://github.com/test-kitchen/test-kitchen/pull/2157">Managed VM lifecycle proposal</a></p>
+
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">Test Kitchen development · <a href="https://github.com/test-kitchen">GitHub organisation</a></div>
+  </footer>
+</body>
+</html>

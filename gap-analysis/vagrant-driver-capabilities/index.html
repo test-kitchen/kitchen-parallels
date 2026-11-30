@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cross-driver Vagrant capability inventory · Test Kitchen development</title>
+  <link rel="stylesheet" href="/kitchen-parallels/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/kitchen-parallels/">Test Kitchen <span>Development</span></a>
+      <nav aria-label="Main">
+        <a href="/kitchen-parallels/progress/">Progress</a>
+        <a href="/kitchen-parallels/docs/">Docs</a>
+        <a href="/kitchen-parallels/decisions/">Decisions</a>
+        <a href="/kitchen-parallels/gap-analysis/">Gap analysis</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    <h1 id="vagrant-capability-inventory-for-test-kitchen-drivers">Vagrant capability inventory for Test Kitchen drivers</h1>
+
+<p>Baseline: Vagrant 2.4.9’s documented CLI, Vagrantfile and capability families, plus options exposed by Kitchen Vagrant. Provider and guest plugins can extend the baseline. The inventory groups equivalent commands and configuration knobs by the behaviour a Kitchen driver can demonstrate.</p>
+
+<p>For each driver, record <strong>Supported</strong>, <strong>Partial</strong>, <strong>Gap</strong>, or <strong>N/A</strong> and attach evidence for the listed scenario. A core-owned capability passes when it works through the driver. Apply conditional capabilities where the backend supports the underlying operation or the driver claims it. Record the reason for each N/A. Ownership notes alongside these statuses indicate who supplies the behaviour. UTM status reflects the checkout and notes where real guest evidence is still needed.</p>
+
+<h2 id="ownership-and-rollout">Ownership and rollout</h2>
+
+<p>UTM is the first reference implementation. Use its evidence to refine the acceptance checks before implementing equivalent provider capabilities across Parallels, VirtualBox and other Kitchen drivers. The Parallels and VirtualBox provider chats received the matrix. Their evidence table and rollout tracker each cover the same 45 capability IDs.</p>
+
+<ul>
+  <li><strong>Core</strong> owns catalogue resolution, version selection, project targeting and user-facing commands. Providers report their identifiers, capabilities and live backend state.</li>
+  <li><strong>Provider</strong> owns hypervisor-specific operations, validation and translation into Kitchen’s common results.</li>
+  <li><strong>Core + provider</strong> means core defines the public command and operation contract while each applicable driver supplies the backend operation.</li>
+</ul>
+
+<p>The proposed <a href="https://github.com/test-kitchen/test-kitchen/pull/2157">managed VM lifecycle contract</a> makes the adapter opt-in. Test Kitchen at <code class="highlighter-rouge">a113db5</code> used UTM at <code class="highlighter-rouge">5db6b80</code> to create a host-only Ubuntu 24.04 arm64 guest through the existing driver path. Kitchen reported its live UUID, read the guest boot ID over SSH, reused the same VM on a second create, then removed both the saved state and the VM. In a separate VM-05 probe, two Kitchen processes creating the same instance each read empty state and reached the import boundary with different recovery locators. The probe intercepted both calls before import. UTM adapter adoption should verify that concurrent creates for the same instance produce one VM and one saved identity. Recovery tests should also distinguish confirmed absence, an uncertain inventory and a create request that can safely be replayed.</p>
+
+<p>The same core candidate calls <code class="highlighter-rouge">with_instance_lifecycle</code> before reading state even when a driver has yet to implement <code class="highlighter-rouge">managed_vm_adapter</code>. <a href="https://github.com/test-kitchen/kitchen-utm/pull/23">UTM draft #23</a> at <code class="highlighter-rouge">112162b</code> acquired an exclusive lock beside Kitchen’s actual state file through this hook. Two concurrent Kitchen processes each completed create, with one UTM import and one live UUID. SSH succeeded and destroy removed both the guest and its saved state. The driver suite passed 73 tests and verified that a failed action releases its lock while a different instance can acquire its own. This verifies the lock through the candidate core. Released Kitchen 4.2.1 does not call the hook.</p>
+
+<h3 id="rollout-tracking">Rollout tracking</h3>
+
+<table>
+  <thead>
+    <tr>
+      <th>Owner</th>
+      <th>Tracked work</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Test Kitchen core</td>
+      <td><a href="https://github.com/test-kitchen/test-kitchen/pull/2157">Managed VM lifecycle coordination</a> is open. <a href="https://github.com/test-kitchen/test-kitchen/pull/2159">Box catalogue preflight</a> and <a href="https://github.com/test-kitchen/test-kitchen/pull/2160">box package publication</a> are drafts. The draft package helper needs to preserve the architecture required by UTM (IMG-07).</td>
+    </tr>
+    <tr>
+      <td>UTM</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-utm/pull/2">Box preparation</a> and <a href="https://github.com/test-kitchen/kitchen-utm/pull/3">snapshot operations</a> merged into <code class="highlighter-rouge">main</code> as <code class="highlighter-rouge">f877e4b</code> and <code class="highlighter-rouge">5fa662f</code>. <a href="https://github.com/test-kitchen/kitchen-utm/pull/6">Project live status</a> merged independently as <code class="highlighter-rouge">fa301d1</code>. <a href="https://github.com/test-kitchen/kitchen-utm/pull/4">SSH forwarding and MAC identity</a> squash-merged as <code class="highlighter-rouge">8feeb5c</code> after all four required jobs passed. GitHub stack #8 continues with <a href="https://github.com/test-kitchen/kitchen-utm/pull/5">CPU and memory sizing</a> as the new root, followed by <a href="https://github.com/test-kitchen/kitchen-utm/pull/7">startup serialisation</a> through <a href="https://github.com/test-kitchen/kitchen-utm/pull/21">boot ISO</a>. All 14 downstream PRs were refreshed on the squash commit with identical source trees and independently verified feature diffs. The verified preview stack tip is <code class="highlighter-rouge">1f1107f</code>. <a href="https://github.com/test-kitchen/kitchen-utm/pull/22">Bridged networking draft #22</a> is stacked above it. A live two-guest smoke confirmed the refreshed reboot guard still rejects the peer.</td>
+    </tr>
+    <tr>
+      <td>VirtualBox</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-virtualbox/issues/36">Driver rollout tracker</a> covers all 45 capability IDs. <a href="https://github.com/test-kitchen/kitchen-virtualbox/pull/51">Live test PR #51</a> merged as <code class="highlighter-rouge">805eece</code>. Two guests reached each other over their named network and remained isolated from a third guest on a different network using the same subnet. All three retained SSH and teardown removed their VMs, disks and Kitchen state. The tracker records a cold VirtualBox service failure under VM-05. The passing run opened the inventory before parallel creation.</td>
+    </tr>
+    <tr>
+      <td>Parallels</td>
+      <td>Its provider evidence now covers all 45 capability IDs. Parallel creation and SSH isolation passed on main. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/23">Draft #23</a> verified linked-clone isolation and protection of a source snapshot with running dependants using the pinned Kitchen core. Protection with stopped clones remains unverified.</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>GitHub protects <code class="highlighter-rouge">main</code> on UTM, Parallels and VirtualBox. Required checks are strict and apply to admins. Squash is the only enabled merge method, and GitHub uses the pull request title for the squash commit. UTM requires Ruby 3.1 and 3.4 on both Ubuntu and macOS. Parallels and VirtualBox require their lint and Ruby unit-test jobs. UTM’s <a href="https://github.com/test-kitchen/kitchen-utm/pull/11">CI queue fix</a> merged as <code class="highlighter-rouge">edd1b71</code> after all four required jobs passed. The refreshed snapshot PR started a single pull request run with all four jobs.</p>
+
+<p>Parallels and VirtualBox applied the revised VM-05, VM-06 and NET-03 criteria. Both verified parallel creation for different instances on Kitchen 4.2.1. Both still need a same-instance test across two processes and a live test excluding an external VM from project status. Each verified its supported TCP forwarding. VirtualBox also verified a busy loopback port and retry. The <a href="https://github.com/test-kitchen/kitchen-virtualbox/issues/36">VirtualBox tracker</a> and Parallels evidence table record the unsupported forwarding options and remaining checks.</p>
+
+<h2 id="images-and-box-acquisition">Images and box acquisition</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Vagrant capability</th>
+      <th>Owner</th>
+      <th>UTM</th>
+      <th>Driver acceptance</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>IMG-01</td>
+      <td>Local box add and provider selection</td>
+      <td>Core + provider</td>
+      <td>Supported</td>
+      <td>Create from a local archive. Reject a mismatched provider or architecture before boot.</td>
+    </tr>
+    <tr>
+      <td>IMG-02</td>
+      <td>Registry names, explicit metadata and archive URLs</td>
+      <td>Core</td>
+      <td>Partial; pinned catalogue download and UTM boot verified</td>
+      <td>A named, version-pinned UTM arm64 entry with an HTTPS archive URL downloaded through Test Kitchen core and booted a real guest. The entry was prepared from Vagrant catalogue metadata and the retained byte count. Automatic Vagrant catalogue lookup remains open.</td>
+    </tr>
+    <tr>
+      <td>IMG-03</td>
+      <td>Version constraints, updates, and outdated checks</td>
+      <td>Core</td>
+      <td>Partial. Two exact pins and running-instance stability verified.</td>
+      <td>With <a href="https://github.com/test-kitchen/test-kitchen/pull/2159">Kitchen core preflight at <code class="highlighter-rouge">4bed7dd</code></a> and UTM 5.0.9, the pinned AlmaLinux 10 <code class="highlighter-rouge">202510.26.0</code> arm64 box booted. After the catalogue gained <code class="highlighter-rouge">202511.25.0</code>, repeating create kept the original VM UUID and archive digest, with no download of the new box. A fresh create pinned to <code class="highlighter-rouge">202511.25.0</code> fetched the corresponding arm64 archive and booted a different VM. The range <code class="highlighter-rouge">&gt;= 202510.26.0</code> failed before import. Constraint selection, update and outdated checks remain core gaps. <a href="https://developer.hashicorp.com/vagrant/docs/boxes/versioning">Vagrant Box Versioning</a></td>
+    </tr>
+    <tr>
+      <td>IMG-04</td>
+      <td>Architecture selection and provider-specific builds</td>
+      <td>Core + provider</td>
+      <td>Partial. Native UTM selection boundary verified on Apple Silicon.</td>
+      <td>Test Kitchen 4.2.1 and UTM 5.0.9 tested the matching AlmaLinux 10 <code class="highlighter-rouge">202511.25.0</code> archives. The amd64 archive failed with the expected arm64 diagnostic, saved no provider ID and left UTM inventory unchanged. The arm64 archive booted on a fresh forwarded port, reported <code class="highlighter-rouge">aarch64</code> over Kitchen SSH and returned the inventory to its initial state after destroy. Automatic tuple selection remains open.</td>
+    </tr>
+    <tr>
+      <td>IMG-05</td>
+      <td>Checksums, download options, authentication and mirrors</td>
+      <td>Core</td>
+      <td>Partial. Verified downloads and query-authorised redirects work. Ordered fallback is a confirmed gap.</td>
+      <td>The verified HTTPS archive booted. A separate download with the expected size and wrong SHA-256 failed before import. <a href="https://github.com/test-kitchen/test-kitchen/pull/2159">Kitchen core preflight at <code class="highlighter-rouge">4bed7dd</code></a> returned HTTP 404 for the selected URL without contacting the second URL or importing a VM. Explicitly selecting a query-authorised loopback redirect downloaded and booted the box. The test query value was absent from catalogue output, create output and saved instance state. Ordered fallback and authentication beyond query-authorised downloads remain open. <a href="https://developer.hashicorp.com/vagrant/docs/vagrantfile/machine_settings#config-vm-box-url">Vagrant box URL settings</a></td>
+    </tr>
+    <tr>
+      <td>IMG-06</td>
+      <td>List, remove, prune and repackage cached boxes</td>
+      <td>Core</td>
+      <td>Partial; offline reuse and lease-aware prune preview verified</td>
+      <td>Kitchen booted a second real guest from the verified archive after stopping the source HTTP server. Core prune preview protected a live instance’s cache entry and showed it as reclaimable after destroy. Cache repackaging remains open.</td>
+    </tr>
+    <tr>
+      <td>IMG-07</td>
+      <td>Package a machine into a reusable box</td>
+      <td>Core + provider</td>
+      <td>Partial; <a href="https://github.com/test-kitchen/kitchen-utm/pull/17">manual local recipe</a> verified</td>
+      <td>A stopped AlmaLinux 10 arm64 VM exported through UTM 5.0.9. After the source VM was destroyed, a fresh Kitchen project imported the Vagrant-compatible archive, assigned a new VM UUID and booted with its guest marker intact. The recipe creates a private archive and safely refuses to overwrite an output. The shared package helper at <code class="highlighter-rouge">b02a9aad</code> published a fixture with only the provider in its metadata. UTM refused it before import because architecture was missing. The same payload passed UTM preparation when native architecture was added. Shared publication must preserve the provider and architecture needed to reimport the archive. A shared packaging command, clean-host verification and artifact sanitisation policy remain open. <a href="https://github.com/test-kitchen/test-kitchen/pull/2160">Core publication draft</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="instance-lifecycle-and-hardware">Instance lifecycle and hardware</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Vagrant capability</th>
+      <th>Owner</th>
+      <th>UTM</th>
+      <th>Driver acceptance</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>VM-01</td>
+      <td>Create, live state and destroy</td>
+      <td>Core + provider</td>
+      <td>Real create, live status and destroy verified (<a href="https://github.com/test-kitchen/kitchen-utm/pull/6">UTM PR #6</a>)</td>
+      <td>Kitchen created a real VM and <code class="highlighter-rouge">kitchen list --live</code> reported <code class="highlighter-rouge">started</code>, then <code class="highlighter-rouge">stopped</code>. External removal produced <code class="highlighter-rouge">not_created</code> even while local lifecycle state still showed Created. A fixture proves UUID lookup survives rename and invalid or unavailable inventory reports <code class="highlighter-rouge">unknown</code>.</td>
+    </tr>
+    <tr>
+      <td>VM-02</td>
+      <td>Halt, reload and reboot with configuration changes</td>
+      <td>Core + provider</td>
+      <td>Driver <a href="https://github.com/test-kitchen/kitchen-utm/pull/12">halt</a> and <a href="https://github.com/test-kitchen/kitchen-utm/pull/13">reload</a> verified on GitHub stack #8. <a href="https://github.com/test-kitchen/kitchen-utm/pull/14">Guest reboot</a> passed on configured and automatically discovered SSH endpoints. Shared CLI pending.</td>
+      <td>UTM 5.0.9 confirmed graceful halt. Driver reload changed an AlmaLinux VM from two to three CPUs and applied 1536 MiB while preserving the disk marker and VM UUID. On the refreshed stack, a live reload found <code class="highlighter-rouge">utmctl</code> on PATH, applied three CPUs and preserved the VM UUID and disk marker. The alternate-app PATH regression checks that AppleScript receives the same bundle as the CLI. Driver reboot over a configured SSH endpoint changed the Linux boot ID while preserving the disk marker and VM UUID. For automatic discovery, <code class="highlighter-rouge">2756f50</code> compared the SSH boot ID with the ID read by the guest agent for the managed UTM UUID. A two-guest test intentionally supplied the reachable peer endpoint. The driver refused the reboot and both boot IDs stayed unchanged. When given the correct endpoint, only the managed guest rebooted and both fixtures cleaned up.</td>
+    </tr>
+    <tr>
+      <td>VM-03</td>
+      <td>Suspend and resume</td>
+      <td>Core + provider</td>
+      <td>Driver verified in <a href="https://github.com/test-kitchen/kitchen-utm/pull/9">UTM PR #9</a>; shared CLI pending</td>
+      <td>On UTM 5.0.9, the driver at <code class="highlighter-rouge">679bc4f</code> suspended and resumed a Kitchen-managed AlmaLinux QEMU guest. Repeating both requests preserved the saved Kitchen state byte for byte. Kitchen SSH confirmed the same process and boot ID, and teardown removed the VM. The driver accepts repeat requests for the same state and rejects a resume request for a stopped VM.</td>
+    </tr>
+    <tr>
+      <td>VM-04</td>
+      <td>Snapshot save, restore, list and delete</td>
+      <td>Core + provider</td>
+      <td>QEMU disk and running-memory snapshots verified in <a href="https://github.com/test-kitchen/kitchen-utm/pull/3">UTM PR #3</a>. Shared CLI pending.</td>
+      <td>On UTM 5.0.9, a stopped AlmaLinux 10 arm64 snapshot recovered an earlier guest marker and was then deleted. The reviewed head repeated the round trip with a Unicode snapshot name and preserved the managed VM UUID while clearing Kitchen’s saved action and SSH endpoint. Restore requires exclusive use of the instance. The exact head also saved a running QEMU VM, listed it as including memory and refused restore during runtime. Restoring after shutdown recovered the same boot ID, process and PID, tmpfs marker and disk marker. Kitchen deleted the snapshot and destroyed the VM. Apple-backed snapshots and snapshot-backed cloning remain open.</td>
+    </tr>
+    <tr>
+      <td>VM-05</td>
+      <td>Multi-machine targeting and parallel start</td>
+      <td>Core + provider</td>
+      <td>Kitchen concurrency verified with serialised UTM start calls in <a href="https://github.com/test-kitchen/kitchen-utm/pull/7">UTM PR #7</a></td>
+      <td>Both start callers returned Apple Events <code class="highlighter-rouge">-609</code> in the same second that the macOS report captured UTM 5.0.9 crashing with <code class="highlighter-rouge">EXC_BAD_ACCESS</code>. The faulting thread included <code class="highlighter-rouge">_Block_copy</code> and GLib logging and environment frames. Apple defines <code class="highlighter-rouge">-609</code> as an invalid connection. A single shared app crash explains both failures. With the driver lock, <code class="highlighter-rouge">kitchen create all --concurrency=2</code> booted both VMs. The run on <code class="highlighter-rouge">7e49d1f</code>, with the snapshot changes integrated, traced two successful starts with no overlap. SSH returned a distinct Linux boot ID from each VM, and destroy removed both VMs and their state. The underlying intermittent UTM crash remains unresolved upstream. <a href="https://developer.apple.com/library/archive/documentation/AppleScript/Conceptual/AppleScriptLangGuide/reference/ASLR_error_codes.html">Apple error codes</a></td>
+    </tr>
+    <tr>
+      <td>VM-06</td>
+      <td>Project status and provider-scoped host inventory</td>
+      <td>Core + provider</td>
+      <td>Partial; project status verified in <a href="https://github.com/test-kitchen/kitchen-utm/pull/6">UTM PR #6</a></td>
+      <td>Project-scoped <code class="highlighter-rouge">list --live</code> distinguishes saved Kitchen state from live UTM status. Structured inventory preserves multiline names and validates every ID and state before reporting absence. Import, inventory and snapshots use the UTM app selected by the executable or symlink. A real guest selected through a symlink reported <code class="highlighter-rouge">stopped</code> before snapshot restore and <code class="highlighter-rouge">started</code> after create restored its running state. A real running VM reported <code class="highlighter-rouge">unknown</code> with a missing CLI, and destroy preserved the VM and Kitchen state until the valid path was restored. Project status excluded a stopped unmanaged fixture, which stayed in UTM inventory after Kitchen destroy. With two configured instances, core at <code class="highlighter-rouge">a113db5</code> and UTM at <code class="highlighter-rouge">5db6b80</code> reported the uncreated instance as <code class="highlighter-rouge">not_created</code> throughout. The other instance followed direct UTM stop, start and deletion while Kitchen preserved its saved state byte for byte. A final Kitchen destroy cleared that state. The provider-scoped host inventory command remains open.</td>
+    </tr>
+    <tr>
+      <td>VM-07</td>
+      <td>Boot timeout and guest readiness</td>
+      <td>Core + provider</td>
+      <td>Guest address readiness verified in <a href="https://github.com/test-kitchen/kitchen-utm/pull/10">UTM PR #10</a></td>
+      <td>A real UTM 5.0.9 guest missed a short discovery deadline and Kitchen reported the attempted SSH port and overrides. With a longer deadline, the driver at <code class="highlighter-rouge">eda4203</code> skipped the unreachable NAT address, selected a host-reachable address reported by the guest agent, and Kitchen executed an SSH command before cleanup. Full boot deadlines and authentication remain separate concerns.</td>
+    </tr>
+    <tr>
+      <td>VM-08</td>
+      <td>CPU, memory, GPU, GUI/headless and provider customisation</td>
+      <td>Provider where applicable</td>
+      <td>Partial; <a href="https://github.com/test-kitchen/kitchen-utm/pull/5">sizing</a> and <a href="https://github.com/test-kitchen/kitchen-utm/pull/15">QEMU headless mode</a> verified</td>
+      <td>On UTM 5.0.9, Kitchen SSH on <code class="highlighter-rouge">33e27a6</code> reported 3 online CPUs and 1,485,584 KiB of usable RAM for a QEMU guest configured with 1536 MiB. The default AlmaLinux guest kept its display and opened a window. With <code class="highlighter-rouge">headless: true</code>, the prepared guest kept its pseudo-TTY, had zero displays, opened no guest window and accepted SSH. Apple-backed guest verification, GPU changes and broader provider customisation remain open.</td>
+    </tr>
+    <tr>
+      <td>VM-09</td>
+      <td>Additional disks, resize and removable media</td>
+      <td>Provider where applicable</td>
+      <td>Partial. <a href="https://github.com/test-kitchen/kitchen-utm/pull/16">Create-time test disk</a> and <a href="https://github.com/test-kitchen/kitchen-utm/pull/20">driver disk growth</a> verified.</td>
+      <td>Two real headless AlmaLinux VMs on UTM 5.0.9 received separate 48 MiB and 64 MiB VirtIO test disks in parallel. Create reused the recorded drive ID on retry. At <code class="highlighter-rouge">e1a2769</code>, an oversized request failed before import. The first parallel run returned Apple Events <code class="highlighter-rouge">-600</code> during disk attachment. A rerun after checking UTM inventory passed and removed both fixtures. A lost attachment reply on a third VM left one test disk and blocked both a changed-size retry and an ordinary retry. <code class="highlighter-rouge">resize_disk(state, size_mib)</code> grew a stopped VM’s recorded disk from 48 MiB to 64 MiB. The same request could be repeated, the original boot disk size and test data survived, and growth of a running VM, shrinking, and resizing a replacement image were refused. Kitchen destroyed the disposable VMs. A separate native UTM test mounted a generated ISO, read its marker from the guest, and removed the media by drive ID while stopped. The next boot had no media label and kept the original boot disk size. Kitchen destroy preserved the source ISO checksum. <a href="https://github.com/test-kitchen/kitchen-utm/pull/21">Boot ISO PR #21</a> recovered the same removable drive after a simulated lost reply, booted with one ISO, and preserved its checksum. Linux read the marker and rejected a write. The combined stack at <code class="highlighter-rouge">1f1107f</code> booted an Ubuntu arm64 guest with host-only networking, VirtFS, a test disk and an ISO. Guest reboot recovered the share, the same drive grew from 48 to 64 MiB after graceful halt, and the ISO was still present after create. Destroy preserved the source ISO checksum. Changing media on an existing VM and a shared Kitchen CLI remain open. Guest partition and filesystem expansion remains a guest operation.</td>
+    </tr>
+    <tr>
+      <td>VM-10</td>
+      <td>Linked clones, base VM selection and provider overrides</td>
+      <td>Provider where applicable</td>
+      <td>Driver gap. Independent UTM copies verified natively.</td>
+      <td>UTM 5.0.9 cloned a stopped Kitchen-created AlmaLinux 10 arm64 VM twice using <code class="highlighter-rouge">utmctl clone BASE_UUID --name NAME</code>. All three VMs had distinct UUIDs and boot disk paths. The second copy kept the base marker after the first copy changed its own. After both copies were deleted, the base booted and still had its original marker. Kitchen then destroyed the base. UTM’s <a href="https://docs.getutm.app/scripting/reference/">duplicate operation</a> copies the VM bundle and its <a href="https://github.com/utmapp/UTM/blob/v5.0.9/Platform/UTMData.swift#L507-L543">tagged implementation</a> uses a <a href="https://github.com/utmapp/UTM/blob/v5.0.9/Platform/UTMData.swift#L776-L785">copy routine with filesystem cloning enabled</a>. A Vagrant-style backing chain, Kitchen selection of a registered base and per-clone overrides are still open.</td>
+    </tr>
+    <tr>
+      <td>VM-11</td>
+      <td>Guest type, internal hostname and graceful stop timeout</td>
+      <td>Provider where applicable</td>
+      <td>Partial; graceful halt verified in <a href="https://github.com/test-kitchen/kitchen-utm/pull/12">UTM PR #12</a></td>
+      <td>A real guest stopped after a graceful request. The driver fixture confirms <code class="highlighter-rouge">graceful_halt_timeout</code> reports a failure without force-stopping a guest that ignores the request. Guest type, hostname configuration and graceful destroy remain open.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="networking-and-guest-access">Networking and guest access</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Vagrant capability</th>
+      <th>Owner</th>
+      <th>UTM</th>
+      <th>Driver acceptance</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>NET-01</td>
+      <td>SSH endpoint selection and SSH config</td>
+      <td>Core + provider</td>
+      <td>Supported on Linux over SSH</td>
+      <td>Test Kitchen 4.2.1 and UTM 5.0.9 recorded <code class="highlighter-rouge">127.0.0.1:23221</code> for a disposable AlmaLinux 10 arm64 VM. A fresh SSH key supplied through Kitchen’s <code class="highlighter-rouge">ssh_key</code> setting authenticated as the configured guest user through both <code class="highlighter-rouge">kitchen login</code> and <code class="highlighter-rouge">kitchen exec</code>.</td>
+    </tr>
+    <tr>
+      <td>NET-02</td>
+      <td>SSH through a forwarded port</td>
+      <td>Provider where applicable</td>
+      <td>Verified for opt-in QEMU forwarding in <a href="https://github.com/test-kitchen/kitchen-utm/pull/4">UTM PR #4</a></td>
+      <td>Test Kitchen 4.2.1 and UTM 5.0.9 returned distinct machine IDs over separate loopback ports with two AlmaLinux 10 arm64 guests. An occupied port caused create to fail before boot. Fixtures reject unsupported adapters and active overlapping loopback or wildcard rules, while permitting inactive and disjoint rules. Archive preparation rejects QEMU’s numeric IPv4 loopback and wildcard aliases before import and keeps rules bound to another IPv4 address.</td>
+    </tr>
+    <tr>
+      <td>NET-03</td>
+      <td>General TCP/UDP forwarding, host bind and collision auto-correction</td>
+      <td>Provider where applicable</td>
+      <td>Partial; native forwarding, bind and collision behaviour verified</td>
+      <td>A disposable AlmaLinux 10 arm64 VM on UTM 5.0.9 returned distinct TCP and UDP responses through the same explicit loopback host port. A separate TCP rule with a blank host address created a wildcard listener. When macOS held the requested TCP or UDP port, UTM rejected startup with a forwarding error and teardown removed the failed instance. The Kitchen configuration and collision policy remain open.</td>
+    </tr>
+    <tr>
+      <td>NET-04</td>
+      <td>Private networks, static or DHCP addressing</td>
+      <td>Provider where applicable</td>
+      <td>Partial; <a href="https://github.com/test-kitchen/kitchen-utm/pull/19">QEMU host-only DHCP</a> verified through Kitchen</td>
+      <td>On UTM 5.0.9, <code class="highlighter-rouge">driver.network_mode: host-only</code> gave two Ubuntu 24.04 arm64 guests distinct DHCP leases and one adapter each. Kitchen SSH and guest-to-guest traffic worked. Both guests timed out at an external IPv4 TCP endpoint the Mac reached. Kitchen refused to start a stopped VM manually changed to Shared mode. In a second run, three guests accepted SSH on separate loopback forwards. Two shared a native host-network UUID and reached each other over static IPv4. The third used the same subnet with a different UUID and could not reach the pair, and they could not reach it. Kitchen configuration for named networks and static addressing remains open.</td>
+    </tr>
+    <tr>
+      <td>NET-05</td>
+      <td>Public/bridged networking and interface selection</td>
+      <td>Provider where applicable</td>
+      <td>Partial. Single explicit bridge implemented and checked before boot.</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-utm/pull/22">Draft PR #22</a> at <code class="highlighter-rouge">5db6b80</code> requires <code class="highlighter-rouge">network_mode: bridged</code> and a <code class="highlighter-rouge">bridge_interface</code> on macOS’s vmnet list. A stopped real QEMU VM had one bridged adapter, a fresh MAC and no forwards. An unsupported interface failed before import, and a manual interface change failed before start. The isolated host-only regression still booted and both fixtures were destroyed. Ruby 4.0.9 and Bundler loaded native interface discovery using the declared Fiddle dependency. The active virtual host-only bridge interfaces were absent from the vmnet eligible list. Live DHCP and peer reachability still need an isolated eligible network.</td>
+    </tr>
+    <tr>
+      <td>NET-06</td>
+      <td>Multiple adapters and MAC identity</td>
+      <td>Provider where applicable</td>
+      <td>Verified for adapters supplied by the box in <a href="https://github.com/test-kitchen/kitchen-utm/pull/4">UTM PR #4</a></td>
+      <td>Two preparations of the same two-adapter fixture produced four distinct locally administered unicast MACs. The same check passed by reading both live guests’ interface addresses over their separate SSH endpoints. Configurable network topology is tracked in NET-04 and NET-05.</td>
+    </tr>
+    <tr>
+      <td>NET-07</td>
+      <td>SSH credentials, key insertion, agent and proxy options</td>
+      <td>Core + provider</td>
+      <td>Partial. Password, identity file, agent, proxies and SSH gateway verified.</td>
+      <td>On Test Kitchen 4.2.1 and UTM 5.0.9, the box’s password bootstrapped a disposable key. Kitchen accepted the private identity file, then accepted its public identity with the private key held only in an isolated agent. The empty agent failed authentication. The guest saw no agent socket by default and saw the expected fingerprint with forwarding enabled. A loopback <code class="highlighter-rouge">ssh_proxy_command</code> received the exact address and port saved by Kitchen. The agent fixture suppressed the Mac’s <code class="highlighter-rouge">IdentityAgent</code> override in Net::SSH. A local HTTP CONNECT proxy refused invalid credentials and accepted the correct credentials for the recorded loopback endpoint. The proxied SSH command returned the same guest boot ID as the direct command. The test credential was absent from transport output, proxy logs and Kitchen state. A second host-only UTM guest served as the SSH gateway. Invalid gateway credentials failed. The target returned the same boot ID as the direct connection and identified the gateway guest as the connection source. Both guests were removed. Automatic key insertion remains open. <a href="https://kitchen.ci/docs/transports/ssh/">Kitchen SSH transport</a></td>
+    </tr>
+    <tr>
+      <td>NET-08</td>
+      <td>WinRM, WinSSH, PowerShell and RDP</td>
+      <td>Core + provider</td>
+      <td>Gap</td>
+      <td>For supported Windows guests, run a command through the advertised transport and expose interactive access where claimed.</td>
+    </tr>
+    <tr>
+      <td>NET-09</td>
+      <td>Share/connect to a remote environment</td>
+      <td>Ecosystem integration where offered</td>
+      <td>Optional gap. Kitchen-managed UTM sharing is absent.</td>
+      <td><a href="https://developer.hashicorp.com/vagrant/docs/share">Vagrant Share</a> is an installable plugin supporting HTTP, SSH and general TCP access. <a href="https://docs.getutm.app/remote/">UTM Remote</a> provides remote VM console and management access. For any advertised sharing integration, verify client authentication, the exact services exposed, access denied to an unauthorised client and revocation after stopping the share.</td>
+    </tr>
+    <tr>
+      <td>NET-10</td>
+      <td>SSH interactive login, noninteractive execution and upload</td>
+      <td>Core + provider</td>
+      <td>Supported on Linux over SSH</td>
+      <td>Kitchen login ran a command in a PTY and verified the guest username. <code class="highlighter-rouge">kitchen exec</code> reported remote exit 23 and failed the host command. <code class="highlighter-rouge">kitchen converge</code> transferred and ran a local shell script, and its contents produced the expected marker sequence in the guest.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="guest-configuration-and-provisioning">Guest configuration and provisioning</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Vagrant capability</th>
+      <th>Owner</th>
+      <th>UTM</th>
+      <th>Driver acceptance</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>GUEST-01</td>
+      <td>Provision, rerun, provisioner selection and ordering</td>
+      <td>Core</td>
+      <td>Supported for the tested Linux shell provisioner</td>
+      <td>Three <code class="highlighter-rouge">kitchen converge</code> attempts transferred and executed the selected shell script. The first completed, a deliberate failure produced a nonzero Kitchen result, and the rerun completed after clearing the trigger. The guest recorded <code class="highlighter-rouge">start,complete,start,failed,start,complete</code>.</td>
+    </tr>
+    <tr>
+      <td>GUEST-02</td>
+      <td>Built-in and plugin provisioners</td>
+      <td>Core</td>
+      <td>Built-in Shell and the <code class="highlighter-rouge">cinc_infra</code> plugin verified on Linux over SSH</td>
+      <td>Test Kitchen 4.2.1 and kitchen-cinc 1.1.0 used UTM 5.0.9 to create an AlmaLinux 10 arm64 VM, install Cinc Client 19.4.46, transfer and run a cookbook, and verify its file marker over Kitchen SSH. The second converge updated zero resources and destroy cleared the instance state. Exercise other provisioner families on the guest platforms each driver claims. <a href="https://kitchen.ci/docs/provisioners/cinc/">Cinc provisioner reference</a></td>
+    </tr>
+    <tr>
+      <td>GUEST-03</td>
+      <td>Lifecycle triggers and hooks</td>
+      <td>Core</td>
+      <td>Supported for the tested Linux SSH lifecycle</td>
+      <td>Test Kitchen 4.2.1 with UTM 5.0.9 and AlmaLinux 10 arm64 ran local and remote hooks in the expected order across create, converge, verify and destroy. An exit-23 <code class="highlighter-rouge">pre_create</code> stopped before import. An exit-23 remote <code class="highlighter-rouge">pre_converge</code> skipped provisioning and preserved the last successful action. Both ran their <code class="highlighter-rouge">finally</code> hooks. After clearing the failure, converge and verification completed, and destroy cleared Kitchen state.</td>
+    </tr>
+    <tr>
+      <td>GUEST-04</td>
+      <td>Synced folders, mount options, permissions and exclusions</td>
+      <td>Provider where applicable</td>
+      <td>Partial; <a href="https://github.com/test-kitchen/kitchen-utm/pull/18">QEMU Linux VirtFS</a> verified</td>
+      <td>Two Ubuntu 24.04 arm64 VMs created concurrently. Kitchen mounted one host directory per guest using the QEMU guest agent and Linux 9p support. One guest read the host marker and was denied writes. The other wrote a marker visible to the host. A repeated create succeeded, reload and guest reboot remounted a share, and destroy preserved the host directories. Custom mount options, exclusions and other backends remain open.</td>
+    </tr>
+    <tr>
+      <td>GUEST-05</td>
+      <td>Rsync, explicit sync and automatic watch</td>
+      <td>Core + provider</td>
+      <td>Partial. Manual rsync over Kitchen SSH verified.</td>
+      <td>A disposable AlmaLinux 10 arm64 VM accepted a host-to-guest transfer through the forwarded SSH endpoint recorded by Kitchen. A repeat sync updated a file, added another and removed stale files from the test destination on explicit request. The excluded file stayed on the host, and a guest-only file never appeared on the host. Kitchen destroyed the VM. A Kitchen sync command and automatic watch remain open.</td>
+    </tr>
+    <tr>
+      <td>GUEST-06</td>
+      <td>Cloud-init and first-boot guest configuration</td>
+      <td>Provider where applicable</td>
+      <td>Partial. QEMU arm64 NoCloud verified with a caller-provided ISO in <a href="https://github.com/test-kitchen/kitchen-utm/pull/21">UTM PR #21</a>.</td>
+      <td>On UTM 5.0.9, two fresh <a href="https://cloud-images.ubuntu.com/minimal/releases/noble/release/">Canonical Ubuntu Minimal 24.04 arm64</a> guests each read their own <code class="highlighter-rouge">CIDATA</code> ISO from a VirtIO SCSI CD-ROM. Cloud-init reported <code class="highlighter-rouge">/dev/sr0</code> as the seed and applied distinct instance IDs, hostnames and markers. Kitchen authenticated with the seed-provided key. Rebooting the first guest changed its boot ID and left exactly one marker. Kitchen destroyed both guests. The base disk, box archive and ISOs retained their checksums, and synthetic seed values were absent from Kitchen logs and state. The retained Bento AlmaLinux image lacked cloud-init and the retained Bento Ubuntu image shipped it disabled. Generation of seed media from Kitchen configuration remains open.</td>
+    </tr>
+    <tr>
+      <td>GUEST-07</td>
+      <td>Host/guest cache folders and installer artifact reuse</td>
+      <td>Provider where applicable</td>
+      <td>Supported with a provisioner-managed VirtFS cache</td>
+      <td>With Test Kitchen 4.2.1 and UTM 5.0.9, the shell provisioner installed a Debian package in a clean Ubuntu 24.04 arm64 guest and seeded a host share. After destroy, a second clean guest started without the package or an installer input, then installed from the shared cache. The installer SHA-256 was unchanged and guest teardown preserved it.</td>
+    </tr>
+    <tr>
+      <td>GUEST-08</td>
+      <td>Guest hostname, hosts file and mount persistence policy</td>
+      <td>Core + provider</td>
+      <td>Verified for NoCloud-managed hosts entries and Kitchen-managed QEMU VirtFS.</td>
+      <td>Two <a href="https://github.com/test-kitchen/kitchen-utm/pull/21">UTM cloud guests</a> used <code class="highlighter-rouge">manage_etc_hosts: localhost</code>. Each resolved its own seed hostname to <code class="highlighter-rouge">127.0.1.1</code>, kept the original <code class="highlighter-rouge">localhost</code> entry and had no entry for the other guest. The first guest retained the exact hosts file across reboot. <a href="https://github.com/test-kitchen/kitchen-utm/pull/18">VirtFS</a> remounted the configured share after the driver reload and guest reboot operations. Record who owns the hosts file and share recovery when applying this check to another driver.</td>
+    </tr>
+    <tr>
+      <td>GUEST-09</td>
+      <td>Vagrantfile templates, custom Vagrantfiles and provider-specific setup</td>
+      <td>Provider where applicable</td>
+      <td>N/A for native UTM</td>
+      <td>For drivers wrapping Vagrant, verify the generated file and override precedence. For native drivers, test equivalent typed configuration where claimed.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="tooling-and-ecosystem">Tooling and ecosystem</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Vagrant capability</th>
+      <th>Owner</th>
+      <th>UTM</th>
+      <th>Driver acceptance</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>TOOL-01</td>
+      <td>Init, validate, version and machine-readable output</td>
+      <td>Core</td>
+      <td>Supported with an installed driver</td>
+      <td><code class="highlighter-rouge">kitchen init --driver kitchen-utm</code> generated a UTM config and <code class="highlighter-rouge">kitchen list --json</code> parsed with UTM instances. <code class="highlighter-rouge">kitchen diagnose</code> showed the configured forwarding port, <code class="highlighter-rouge">kitchen version</code> reported 4.2.1, and RubyGems identified the plugin as 0.1.0. With <code class="highlighter-rouge">cpus: 0</code>, <code class="highlighter-rouge">kitchen create</code> named the invalid setting before recording a VM. Test Kitchen 4.2.1’s generated Gemfile requires adding the driver dependency for Bundler use.</td>
+    </tr>
+    <tr>
+      <td>TOOL-02</td>
+      <td>Port inspection, SSH config export and plugin-specific diagnostics</td>
+      <td>Core + provider</td>
+      <td>Partial. Recorded endpoint and live state verified.</td>
+      <td>An OpenSSH config constructed from the saved Kitchen host and port authenticated to the UTM guest and carried an rsync session. <a href="https://github.com/test-kitchen/kitchen-utm/pull/6">Live status</a> distinguished a running VM, a removed VM and indeterminate inventory. Kitchen SSH config export and a dedicated port-inspection command remain open.</td>
+    </tr>
+    <tr>
+      <td>TOOL-03</td>
+      <td>Dry-run and provider binary selection</td>
+      <td>Core + provider</td>
+      <td>Partial. Binary override verified.</td>
+      <td>Two AlmaLinux instances created and destroyed through a configured <code class="highlighter-rouge">driver.utmctl</code> wrapper. The wrapper recorded both successful start commands using the real UTM binary. <a href="https://github.com/test-kitchen/kitchen-utm/pull/6">Live status</a> also exercised an explicitly selected application bundle. A driver dry run remains open.</td>
+    </tr>
+    <tr>
+      <td>TOOL-04</td>
+      <td>Plugin discovery, install, update, repair and uninstall</td>
+      <td>Core</td>
+      <td>Local package lifecycle verified</td>
+      <td>Ruby 3.4.13 installed the locally built <code class="highlighter-rouge">0.1.0</code> gem into an isolated gem home. Adding a synthetic <code class="highlighter-rouge">0.1.1</code> package made RubyGems activate it and Test Kitchen 4.2.1 still discovered UTM. An intentional change to the installed driver broke activation. <code class="highlighter-rouge">gem pristine</code> restored the original SHA-256 and driver discovery. Removing both versions made Test Kitchen reject the UTM driver. The local stack preview from <code class="highlighter-rouge">1f1107f</code> installed in a fresh gem home. Test Kitchen 4.2.1 loaded the installed package and passed the combined UTM guest smoke with host-only networking, VirtFS, disk growth and boot ISO. Registry-backed updates remain open.</td>
+    </tr>
+    <tr>
+      <td>TOOL-05</td>
+      <td>Registry login and publication management</td>
+      <td>Registry</td>
+      <td>N/A (registry-owned)</td>
+      <td>For integration with a registry, test credential handling and artifact retrieval. Registry administration is assessed with the registry.</td>
+    </tr>
+    <tr>
+      <td>TOOL-06</td>
+      <td>Push/deployment integrations</td>
+      <td>Provider where applicable</td>
+      <td>N/A for native UTM</td>
+      <td>Apply only when a driver advertises deployment integration.</td>
+    </tr>
+    <tr>
+      <td>TOOL-07</td>
+      <td>Provider selection and host/guest capability plugins</td>
+      <td>Provider where applicable</td>
+      <td>N/A for a single-backend driver</td>
+      <td>List supported backends and capabilities where the driver exposes multiple backends.</td>
+    </tr>
+    <tr>
+      <td>TOOL-08</td>
+      <td>Experimental settings and third-party extensions</td>
+      <td>Provider where applicable</td>
+      <td>N/A unless advertised</td>
+      <td>Add a separate row for each extension claimed by the driver, with an explicit supported version range and reproduction.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="how-to-use-this-across-drivers">How to use this across drivers</h2>
+
+<p>Use VM-01, VM-05, VM-07, NET-01, GUEST-01 and TOOL-01 as a proposed baseline for disposable VM drivers. For container, cloud and physical targets, use the equivalent lifecycle, transport and image operations. Record applicability before treating a Vagrant-specific capability as a requirement. For any supported item, attach a reproducible test and name the backend, guest and versions used. Leave an item Partial if only fixture tests or only part of the scenario have passed.</p>
+
+<p>Use one result row per driver and capability. Record the evidence before turning a gap into implementation work.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Driver and version</th>
+      <th>Capability ID</th>
+      <th>Applicability</th>
+      <th>Result</th>
+      <th>Reproduction and evidence</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Example driver</td>
+      <td>VM-05</td>
+      <td>Supports independent guest instances</td>
+      <td>Partial</td>
+      <td>Record targeting, concurrent start, guest identity and teardown separately.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 id="box-version-reference-run">Box version reference run</h3>
+
+<ol>
+  <li>Offer two versions for the same provider and architecture and an additional entry for a different architecture. Pin the older version, boot a guest and record its provider ID and archive digest. Confirm only the requested tuple was downloaded.</li>
+  <li>Add the newer entry to the catalogue and request a version check when available. Confirm it reports the newest compatible version. Repeat create and confirm the saved guest ID and archive digest stay the same.</li>
+  <li>Update the cached box when available, then create a fresh guest. Confirm the new guest uses the requested digest and the existing guest retains its original digest. Verify exact selection, a range with multiple compatible entries, and a range with no compatible entries. If the API only accepts exact pins, record its response to a range and keep range selection open.</li>
+</ol>
+
+<h3 id="box-source-fallback-reference-run">Box source fallback reference run</h3>
+
+<ol>
+  <li>Start with an empty cache and configure two sources for the same box tuple and checksum. With a healthy primary, verify that Kitchen downloads only from the primary and boots the guest.</li>
+  <li>Use a fresh cache and make the primary unavailable. Verify the order of requests, the secondary archive checksum, and a successful boot. Repeat with both sources unavailable or with the secondary serving an archive of the expected size and wrong checksum. Verify that no VM was imported and no invalid archive is reusable.</li>
+  <li>If a source uses expiring credentials, use a disposable credential and check that catalogue output, diagnostics and saved instance state omit its value. Verify each redirect and authentication mode the shared downloader advertises.</li>
+</ol>
+
+<h3 id="linux-ssh-and-shell-reference-run">Linux SSH and shell reference run</h3>
+
+<ol>
+  <li>Create a disposable Linux guest and record the endpoint Kitchen saved. For forwarded SSH, assert that the host and port match the driver’s configured endpoint.</li>
+  <li>Add a test public key to the guest using the image’s bootstrap credentials. Set Kitchen’s transport username and <code class="highlighter-rouge">ssh_key</code>, clear the password, and confirm the expected guest account through <code class="highlighter-rouge">kitchen login</code> and <code class="highlighter-rouge">kitchen exec</code>.</li>
+  <li>Run <code class="highlighter-rouge">kitchen exec INSTANCE -c 'exit 23'</code>. Assert a nonzero Kitchen result and the remote exit code in its output.</li>
+  <li>Run a shell script with <code class="highlighter-rouge">kitchen converge</code>. Record a start marker and a completion marker from the script on the guest. Set a guest-side sentinel to trigger a failure on the second converge, then clear it and rerun. Assert the exact marker sequence and that the failed converge returned nonzero.</li>
+  <li>Destroy the guest and verify that Kitchen removed its instance state. Remove the test key from the host.</li>
+</ol>
+
+<h3 id="ssh-agent-and-proxy-reference-run">SSH agent and proxy reference run</h3>
+
+<ol>
+  <li>Give a disposable guest a unique authorised public key. Configure Kitchen with that public identity and clear its password. Start an isolated SSH agent and confirm authentication fails with it empty. Make sure the host SSH configuration selects the isolated agent.</li>
+  <li>Load the private key into that agent and remove its temporary file. Confirm <code class="highlighter-rouge">kitchen exec</code> authenticates and the guest has no agent socket by default.</li>
+  <li>Enable agent forwarding and set <code class="highlighter-rouge">ssh_proxy_command</code> to a local command that checks and records its endpoint before forwarding the connection. Confirm the proxy received Kitchen’s saved host and port and the guest reports the isolated key’s fingerprint. Stop the test agent. If the transport supports an HTTP proxy, configure a disposable proxy for the recorded endpoint and verify that invalid proxy credentials fail. Compare the proxied and direct guest boot IDs with correct credentials. For an SSH gateway, verify that invalid gateway credentials fail and the target identifies the gateway as its connection source. Destroy all fixtures.</li>
+</ol>
+
+<h3 id="lifecycle-hook-reference-run">Lifecycle hook reference run</h3>
+
+<ol>
+  <li>Record local and remote hook calls using disposable host and guest trace files. Return a known nonzero exit code from a local <code class="highlighter-rouge">pre_create</code> hook. Verify that Kitchen reports the error, calls <code class="highlighter-rouge">finally_create</code> and records no provider identity.</li>
+  <li>Clear that failure and create the guest. Check that a remote <code class="highlighter-rouge">post_create</code> hook reached the guest through Kitchen’s selected SSH endpoint.</li>
+  <li>Return the same exit code from a remote <code class="highlighter-rouge">pre_converge</code> hook. Verify that Kitchen keeps the last successful action, calls <code class="highlighter-rouge">finally_converge</code> and skips provisioning and <code class="highlighter-rouge">post_converge</code>. Clear the failure and verify the full converge sequence on retry.</li>
+  <li>Run a real verifier. Check the order of remote <code class="highlighter-rouge">pre_verify</code>, verifier execution, <code class="highlighter-rouge">post_verify</code> and <code class="highlighter-rouge">finally_verify</code>. Destroy the guest and check that the remote pre-hook and local post- and finally hooks ran, and that Kitchen removed the state.</li>
+</ol>
+
+<h3 id="installer-cache-reference-run">Installer cache reference run</h3>
+
+<ol>
+  <li>Start with an empty host cache and a disposable installer that leaves an observable installed marker. Mount the cache for the first clean guest and supply the installer as provisioner input.</li>
+  <li>Run <code class="highlighter-rouge">kitchen converge</code>. Verify a cache miss, a successful installation and an artifact in the host cache. Record its SHA-256 and destroy the guest.</li>
+  <li>Create a second clean guest from the same base with the same cache mount. Omit the installer input and confirm the package is absent before provisioning.</li>
+  <li>Run <code class="highlighter-rouge">kitchen converge</code> again. Verify a cache hit, the installer marker and the same artifact SHA-256 after destroy.</li>
+</ol>
+
+<h3 id="private-network-reference-run">Private network reference run</h3>
+
+<ol>
+  <li>Boot two fresh VMs in the selected private network. For an isolation test, give each guest only the adapter under test so an inherited NAT or bridged adapter cannot supply an alternate route.</li>
+  <li>Verify two distinct leases or static addresses, then verify guest-to-guest connectivity in both directions. Test host-to-guest access if the backend promises it.</li>
+  <li>For WAN isolation, compare a TCP connection to an external endpoint from the Mac and from both guests. Record the address family, control result and guest results. Checking the route table alone does not reveal filtering.</li>
+  <li>Destroy both guests and verify their saved Kitchen state is removed.</li>
+</ol>
+
+<p>For named peer networks, add a third guest on a different network ID using the same test subnet. Verify the pair can reach each other, the third guest has no path to the pair over the private interfaces, and all three retain access over their management endpoints.</p>
+
+<h3 id="port-forwarding-reference-run">Port forwarding reference run</h3>
+
+<ol>
+  <li>Start one disposable guest with a TCP service and a UDP service on the same guest port. Forward both protocols to the same loopback host port. Assert that each client receives the response from its intended service and that a second guest on a different host port has its own endpoint.</li>
+  <li>Compare the advertised host address and port with the actual listener. For a loopback bind, send the same request to a separate host address from an isolated peer and confirm it cannot reach the listener. Verify a non-loopback bind only on an isolated network.</li>
+  <li>Occupy the requested host port before create. With fixed allocation, confirm a clear failure and verify that the existing service still answers. If automatic allocation is supported, run two concurrent creates that request the occupied port. Verify their assigned ports are distinct, their saved endpoints reach the respective guests, and a repeated create keeps each assignment.</li>
+  <li>Destroy the disposable guests. Verify their forwarding rules and Kitchen state are gone and the original listener still answers.</li>
+</ol>
+
+<h3 id="bridged-network-reference-run">Bridged network reference run</h3>
+
+<ol>
+  <li>Use an isolated test network and require an explicit supported host interface. Before boot, verify the adapter mode, interface, identity and intended forwarding policy in the backend configuration.</li>
+  <li>Start the guest and prove it received an address on the selected network and reached a test peer on that network.</li>
+  <li>Try an unsupported interface. Verify startup fails without selecting a different interface. Destroy the fixtures and check state cleanup.</li>
+</ol>
+
+<h3 id="project-status-and-provider-inventory-reference-run">Project status and provider inventory reference run</h3>
+
+<ol>
+  <li>Configure two Kitchen instances. Create one and leave the other absent. Project status should report both configured instances with their live results. Start and stop the created VM directly in the backend and verify that the next Kitchen query reflects the changes.</li>
+  <li>Create a disposable VM outside the Kitchen project. Confirm that project status still shows only the configured instances. Where a provider-scoped host inventory is available, query it explicitly and confirm it includes the external VM while retaining provider identity and live state.</li>
+  <li>On a host with two available providers, query each provider separately and check the returned IDs against the corresponding backend. If the public interface offers an aggregate query, verify each row carries its provider and that merging results cannot collapse equal names or identifiers from different backends.</li>
+  <li>Remove the Kitchen-managed VM directly in the backend, then query project status again. A complete provider inventory can support a missing result. An unavailable backend or failed inventory should produce an indeterminate result. Verify that querying either result leaves the saved lifecycle state intact.</li>
+</ol>
+
+<h3 id="snapshot-reference-run">Snapshot reference run</h3>
+
+<ol>
+  <li>Save and list a snapshot of a disposable VM with a known disk marker. Change the marker, shut down if required, restore the snapshot and verify the original value.</li>
+  <li>If the driver advertises running-state snapshots, save while the guest is running with a known boot ID, process and in-memory marker. Change the marker and terminate the process before restore. Verify that the original process, boot ID and in-memory marker return.</li>
+  <li>Confirm the provider ID stayed the same and Kitchen refreshed the endpoint. Delete the snapshot, verify it no longer appears in inventory, then destroy the VM.</li>
+</ol>
+
+<h3 id="removable-media-reference-run">Removable media reference run</h3>
+
+<ol>
+  <li>Create a disposable ISO containing a marker and record its checksum. Record the guest boot disk before attachment.</li>
+  <li>Attach the ISO on a supported VM and read the marker from the guest. Check that exactly one drive was added and that the boot disk kept its original size.</li>
+  <li>Remove the test drive by provider ID. Reboot if required and check that the media label is absent. Destroy the test VM and verify the source ISO still has the same checksum.</li>
+</ol>
+
+<h3 id="clone-reference-run">Clone reference run</h3>
+
+<ol>
+  <li>Stop a disposable base that contains an observable guest marker. Create two instances from it and record separate provider IDs and disk paths.</li>
+  <li>Change the marker in one instance and confirm the other retains the original value. Exercise a provider override on one instance if advertised and confirm the base is unchanged.</li>
+  <li>For linked clones, verify the recorded backing chain points to the expected base disk or snapshot. Verify the provider protects the base while dependent clones exist or documents and exercises a safe detach operation.</li>
+  <li>Destroy both instances. Boot the base, verify its original marker, and destroy it separately if the test created it.</li>
+</ol>
+
+<h3 id="first-boot-configuration-reference-run">First-boot configuration reference run</h3>
+
+<ol>
+  <li>Choose a compatible image and record the checksums of its source image and reusable box. Prepare two seeds with different instance IDs, hostnames and disposable marker values.</li>
+  <li>Create two instances from the same box. Verify their reported datasource, expected hostname, distinct instance ID and exact guest marker. Authenticate through Kitchen with a disposable public key supplied by the seed.</li>
+  <li>Reboot one instance. Check that its boot ID changed and that its first-boot command ran only once.</li>
+  <li>Destroy both instances. Verify the image, box and seeds kept their checksums and that neither synthetic marker appeared in Kitchen logs or state.</li>
+</ol>
+
+<p>For a guest reporting managed hosts entries, check that each instance resolves its own hostname through its hosts file, preserves existing localhost entries and has no entries belonging to the other instance. Reboot and check the expected hosts file and mount recovery policy.</p>
+
+<h3 id="one-way-sync-reference-run">One-way sync reference run</h3>
+
+<ol>
+  <li>Connect to a disposable guest through the SSH endpoint and credentials selected by Kitchen. Sync a directory containing an included file, an excluded file and a file to remove in the repeat test.</li>
+  <li>Change an included file on the host and create a guest-only file. Repeat sync and verify the host changes appear in the guest, the excluded file stays absent and the guest-only file never appears on the host.</li>
+  <li>If deletion is supported, request it explicitly for the disposable destination and verify stale files are removed. If watch is supported, change an included host file and verify it reaches the guest without an explicit sync.</li>
+</ol>
+
+<h3 id="local-package-lifecycle-reference-run">Local package lifecycle reference run</h3>
+
+<ol>
+  <li>Install the provider package in an isolated gem home. Run <code class="highlighter-rouge">kitchen list</code> with the provider selected and check the loaded gem version.</li>
+  <li>Install a newer local package and repeat discovery. Record package activation separately from registry-backed update checks.</li>
+  <li>Change an installed driver file in the isolated environment and verify activation fails. Repair from the cached package with <code class="highlighter-rouge">gem pristine</code>, verify the original checksum, then repeat discovery.</li>
+  <li>Uninstall all fixture versions. Verify that a fresh Kitchen process can no longer load the provider.</li>
+</ol>
+
+<h2 id="source-baseline">Source baseline</h2>
+
+<ul>
+  <li><a href="https://developer.hashicorp.com/vagrant/docs/cli">Vagrant CLI command index</a></li>
+  <li><a href="https://developer.hashicorp.com/vagrant/docs/vagrantfile/machine_settings">Vagrant machine settings and documentation index</a></li>
+  <li><a href="https://developer.hashicorp.com/vagrant/docs/networking/forwarded_ports">Vagrant forwarded ports</a></li>
+  <li><a href="https://developer.hashicorp.com/vagrant/docs/providers/virtualbox/configuration#linked-clones">Vagrant VirtualBox linked clones and provider overrides</a></li>
+  <li><a href="https://developer.hashicorp.com/vagrant/docs/vagrantfile/ssh_settings">Vagrant SSH settings</a></li>
+  <li><a href="https://kitchen.ci/docs/drivers/vagrant/">Kitchen Vagrant driver options</a></li>
+  <li><a href="https://docs.getutm.app/settings-qemu/drive/drive/#removable-drive">UTM QEMU removable drives</a></li>
+  <li><a href="https://docs.getutm.app/settings-qemu/devices/network/network/">UTM QEMU bridged and private network modes</a></li>
+  <li><a href="https://docs.getutm.app/settings-qemu/devices/network/port-forwarding/">UTM QEMU forwarding requirements</a></li>
+</ul>
+
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">Test Kitchen development · <a href="https://github.com/test-kitchen">GitHub organisation</a></div>
+  </footer>
+</body>
+</html>

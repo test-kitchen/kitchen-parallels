@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>7. Dispatch instance lifecycle through a common driver protocol · Test Kitchen development</title>
+  <link rel="stylesheet" href="/kitchen-parallels/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/kitchen-parallels/">Test Kitchen <span>Development</span></a>
+      <nav aria-label="Main">
+        <a href="/kitchen-parallels/progress/">Progress</a>
+        <a href="/kitchen-parallels/docs/">Docs</a>
+        <a href="/kitchen-parallels/decisions/">Decisions</a>
+        <a href="/kitchen-parallels/gap-analysis/">Gap analysis</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    <h1 id="7-dispatch-instance-lifecycle-through-a-common-driver-protocol">7. Dispatch instance lifecycle through a common driver protocol</h1>
+
+<p>Date: 2026-11-30</p>
+
+<h2 id="status">Status</h2>
+
+<p>Proposed for Test Kitchen maintainer review</p>
+
+<h2 id="context">Context</h2>
+
+<p><a href="../test-kitchen-0003-record-current-driver-contract/">ADR 0003</a> records the Ruby driver
+contract. Drivers that create or register a VM can need to save progress before
+the action returns. UTM and Parallels handle this in their own code today while
+using different ways to identify and control their VMs.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p>Kitchen dispatches instance creation and destruction through a common, pluggable
+driver lifecycle protocol. Core owns the call site, dispatch and shared
+state-persistence semantics. Each participating driver implements the operations
+for its platform and interprets its own platform’s evidence. Driver selection
+uses Kitchen’s plugin mechanism. UTM remains a standalone plugin.</p>
+
+<p>Existing drivers keep their current entry points and behaviour. Participation in
+the new protocol is opt-in. Use UTM and Parallels to validate the contract before
+migrating existing drivers individually.</p>
+
+<h2 id="core-create-and-destroy-workflow">Core create and destroy workflow</h2>
+
+<p><img src="https://github.com/test-kitchen/test-kitchen/raw/a113db553393e80bb08b50f733a030aed786f4df/docs/static/images/managed-vm-lifecycle-flowchart.png" alt="Flowchart of Kitchen core dispatching create and destroy, saving progress, handling uncertain outcomes, and releasing the instance lock" /></p>
+
+<p>Kitchen selects the configured driver and dispatches to its existing entry
+points or the opt-in lifecycle. In the opt-in path the driver holds the
+instance lock while Kitchen reads and updates state. Create saves a recovery
+locator and then the confirmed VM ID before boot. Destroy resolves the VM,
+confirms removal, and clears state after cleanup. Kitchen checks again when
+the driver reports uncertainty. If the outcome stays unresolved through
+the retry deadline or cleanup fails, Kitchen keeps saved progress and
+reports the next step. The driver
+releases the lock after state updates and lifecycle hooks.</p>
+
+<p>The <a href="https://github.com/test-kitchen/test-kitchen/blob/a113db553393e80bb08b50f733a030aed786f4df/docs/content/docs/reference/managed-vm-lifecycle.md">core lifecycle reference</a>
+describes the workflow in text. The
+<a href="https://github.com/test-kitchen/test-kitchen/blob/a113db553393e80bb08b50f733a030aed786f4df/docs/content/docs/reference/current-driver-contract.md">driver contract</a>
+defines the operations implemented by plugins.</p>
+
+<h2 id="consequences">Consequences</h2>
+
+<p>Centralising platform operations in core would couple Kitchen to provider
+commands and identity rules. Leaving all coordination in drivers would require
+each driver to reproduce Kitchen’s state guarantees. A shared protocol gives
+both drivers the same calling point and persistence semantics while allowing
+each to implement registration, recovery lookup, power operations and teardown.</p>
+
+<p>The transition hook proposed in
+<a href="https://github.com/test-kitchen/test-kitchen/pull/2153">#2153</a> provides the
+boundary for a participating driver’s cross-process instance lock. The lock
+starts before Kitchen reads saved state to choose actions and lasts through
+the final state write or removal. This makes a lookup followed by a create
+safe from another Kitchen process acting on the same instance. The hook
+retains its separate review because it wraps the whole transition path.
+The driver lifecycle protocol is also independent of the
+<a href="../test-kitchen-0002-use-an-external-provider-protocol-for-provisioners/">external provisioner protocol</a>.
+<a href="../test-kitchen-0008-require-driver-evidence-before-retrying-vm-operations/">ADR 0008</a> records
+the retry rules.</p>
+
+<p><a href="https://github.com/test-kitchen/test-kitchen/blob/a113db553393e80bb08b50f733a030aed786f4df/docs/adr/0007-dispatch-instance-lifecycle-through-a-common-driver-protocol.md">Decision source on GitHub</a></p>
+
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">Test Kitchen development · <a href="https://github.com/test-kitchen">GitHub organisation</a></div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>6. Record current verifier contract · Test Kitchen development</title>
+  <link rel="stylesheet" href="/kitchen-parallels/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/kitchen-parallels/">Test Kitchen <span>Development</span></a>
+      <nav aria-label="Main">
+        <a href="/kitchen-parallels/progress/">Progress</a>
+        <a href="/kitchen-parallels/docs/">Docs</a>
+        <a href="/kitchen-parallels/decisions/">Decisions</a>
+        <a href="/kitchen-parallels/gap-analysis/">Gap analysis</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    <h1 id="6-record-current-verifier-contract">6. Record current verifier contract</h1>
+
+<p>Date: 2026-06-18</p>
+
+<h2 id="status">Status</h2>
+
+<p>Accepted</p>
+
+<h2 id="context">Context</h2>
+
+<p>Test Kitchen supports external verifiers through Ruby plugins. Verifiers are the
+current integration point for running tests or checks after create, converge,
+and setup have completed.</p>
+
+<p>The current verifier contract is not a separate protocol. It is the Ruby object
+surface implemented by <code class="highlighter-rouge">Kitchen::Verifier::Base</code>, the shared configuration and
+lifecycle helpers, built-in verifier behavior, and the transport connection API
+that remote verifiers consume.</p>
+
+<h2 id="decision">Decision</h2>
+
+<p>We will document the current verifier contract as it exists today.</p>
+
+<p>Verifiers are Ruby plugins loaded by name. <code class="highlighter-rouge">Kitchen::Verifier.for_plugin</code>
+delegates to the shared plugin loader, which requires <code class="highlighter-rouge">kitchen/verifier/&lt;name&gt;</code>,
+resolves a class under <code class="highlighter-rouge">Kitchen::Verifier</code>, and initializes it with a config
+hash.</p>
+
+<p>Kitchen finalizes each verifier with <code class="highlighter-rouge">finalize_config!(instance)</code> before use.
+Finalization gives the verifier access to the <code class="highlighter-rouge">Kitchen::Instance</code>, lazy
+configuration, diagnostics, logging helpers, dependency checks, validations, and
+path expansion.</p>
+
+<p>The current verifier method Kitchen depends on is:</p>
+
+<ul>
+  <li><code class="highlighter-rouge">call(state)</code></li>
+</ul>
+
+<p>Verifiers may also implement:</p>
+
+<ul>
+  <li><code class="highlighter-rouge">doctor(state)</code></li>
+</ul>
+
+<p>The <code class="highlighter-rouge">state</code> argument is the mutable instance state hash read from the state
+file. Verifiers may read and write that state. Kitchen records <code class="highlighter-rouge">last_action</code> and
+<code class="highlighter-rouge">last_error</code> around the action.</p>
+
+<p>Verifiers that subclass <code class="highlighter-rouge">Kitchen::Verifier::Base</code> can use its default sandbox
+and transport workflow. That workflow creates a local sandbox, uploads sandbox
+contents, then runs optional command hooks:</p>
+
+<ul>
+  <li><code class="highlighter-rouge">install_command</code></li>
+  <li><code class="highlighter-rouge">init_command</code></li>
+  <li><code class="highlighter-rouge">prepare_command</code></li>
+  <li><code class="highlighter-rouge">run_command</code></li>
+</ul>
+
+<p>The base workflow uses <code class="highlighter-rouge">instance.transport.connection(state)</code> and calls
+<code class="highlighter-rouge">execute</code>, <code class="highlighter-rouge">upload</code>, and <code class="highlighter-rouge">download</code> on the transport connection. Verifiers may
+also override <code class="highlighter-rouge">call(state)</code> entirely. The shell verifier demonstrates that a
+verifier can run locally by default and only use remote execution when
+configured to do so.</p>
+
+<p>Verifiers should raise <code class="highlighter-rouge">Kitchen::ActionFailed</code> for expected verification
+failures. <code class="highlighter-rouge">Kitchen::Transport::TransportFailed</code> raised by the base workflow is
+converted into <code class="highlighter-rouge">Kitchen::ActionFailed</code>.</p>
+
+<p>We will add the user-facing documentation note at
+<code class="highlighter-rouge">docs/content/docs/reference/current-verifier-contract.md</code>.</p>
+
+<h2 id="consequences">Consequences</h2>
+
+<p>This records the current verifier behavior without treating it as clean or
+complete.</p>
+
+<p>Future work can use this record to decide what belongs in a stable verifier
+contract, what should be shared with provisioners, and how Kitchen should make
+local execution, remote execution, state, and failures easier for plugin authors
+to reason about.</p>
+
+<p><a href="https://github.com/test-kitchen/test-kitchen/blob/71068e551a26325550862711c55f2b171a2b9dd7/docs/adr/0006-record-current-verifier-contract.md">Decision source on GitHub</a></p>
+
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">Test Kitchen development · <a href="https://github.com/test-kitchen">GitHub organisation</a></div>
+  </footer>
+</body>
+</html>

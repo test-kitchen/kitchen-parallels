@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Configure Vagrant box sources · Test Kitchen development</title>
+  <link rel="stylesheet" href="/kitchen-parallels/assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="/kitchen-parallels/">Test Kitchen <span>Development</span></a>
+      <nav aria-label="Main">
+        <a href="/kitchen-parallels/progress/">Progress</a>
+        <a href="/kitchen-parallels/docs/">Docs</a>
+        <a href="/kitchen-parallels/decisions/">Decisions</a>
+        <a href="/kitchen-parallels/gap-analysis/">Gap analysis</a>
+      </nav>
+    </div>
+  </header>
+  <main id="content" class="wrap">
+    <h1 id="configure-vagrant-box-sources">Configure Vagrant box sources</h1>
+
+<p>Status: Accepted</p>
+
+<p>The default box format is a Vagrant <code class="highlighter-rouge">.box</code> archive for provider <code class="highlighter-rouge">utm</code>. A named box can be resolved from a Vagrant-compatible registry, with an additional URL supplied by the operator as a fallback. Tests must cover a successful primary lookup and fallback for the same box version, provider and architecture. The local archive path is also a supported box source.</p>
+
+<p>An operator-specific registry belongs in local configuration. Public code, documentation and continuous integration use generic configuration examples and test fixtures.</p>
+
+<p><a href="https://github.com/test-kitchen/kitchen-utm/blob/cba90e604b51db5b9dca81f5a8619d8c42fc16d6/docs/adr/0002-configure-vagrant-box-sources.md">Decision source on GitHub</a></p>
+
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">Test Kitchen development · <a href="https://github.com/test-kitchen">GitHub organisation</a></div>
+  </footer>
+</body>
+</html>
