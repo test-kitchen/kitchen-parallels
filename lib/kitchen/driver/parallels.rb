@@ -35,7 +35,9 @@ module Kitchen
       default_config :cpus
       default_config :memory
       default_config :insert_key do |driver|
-        driver[:box].is_a?(Hash) || File.extname(driver[:box].to_s) == ".box"
+        box = driver[:box]
+        box.is_a?(Hash) || File.extname(box.to_s) == ".box" ||
+          (box.nil? && (!driver[:box_url].nil? || !driver[:box_url_template].nil?))
       end
       default_config :synced_folders, []
       default_config :additional_disks, []
@@ -55,6 +57,7 @@ module Kitchen
 
       def create(state)
         validate_config
+        validate_box_url if box_import_configured?
         volumes = volume_configuration
         network = network_configuration
         winrm = instance.transport[:name].to_s == "winrm"
@@ -231,7 +234,25 @@ module Kitchen
           message: message, checked_at: Time.now.utc.iso8601 }
       end
 
+      def box_import_configured?
+        return box_configured? if respond_to?(:box_configured?, true)
+
+        !config[:box].nil? || !config[:box_url].nil? || !config[:box_url_template].nil?
+      end
+
+      def validate_box_url
+        return validate_remote_box_source("parallels") if respond_to?(:validate_remote_box_source, true)
+
+        if !config[:box_url].nil? || (config[:box].nil? && !config[:box_url_template].nil?)
+          raise ActionFailed, "Remote box URLs require a Test Kitchen release with box_url support"
+        end
+
+        false
+      end
+
       def validate_box
+        return if validate_box_url
+
         box = config[:box]
         case box
         when Hash
@@ -259,14 +280,14 @@ module Kitchen
       def validate_source
         if !config[:source_vm].nil?
           find_source_vm
-        elsif !config[:box].nil?
+        elsif box_import_configured?
           validate_box
         end
       end
 
       def validate_config
-        unless config[:source_vm].nil? ^ config[:box].nil?
-          raise ActionFailed, "Set exactly one of driver.source_vm or driver.box"
+        unless config[:source_vm].nil? == box_import_configured?
+          raise ActionFailed, "Set either driver.source_vm or a box source (driver.box, driver.box_url or driver.box_url_template)"
         end
 
         timeout = config[:ip_timeout]
@@ -283,7 +304,7 @@ module Kitchen
       end
 
       def prepare_state(state, network)
-        importing = !config[:box].nil?
+        importing = box_import_configured?
         if state[:parallels_token] && state[:parallels_import] != importing
           raise ActionFailed, "The Parallels source type changed. Run kitchen destroy before creating a new instance."
         end
