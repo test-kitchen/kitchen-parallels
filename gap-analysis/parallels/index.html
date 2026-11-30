@@ -95,8 +95,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>VM-05</td>
-      <td>Partial</td>
-      <td>Separate instances passed live on Kitchen 4.2.1. A same-instance race probe on released core intercepted two different registration IDs before VM creation. The one-VM acceptance check still needs lifecycle coordination. <a href="https://github.com/test-kitchen/test-kitchen/pull/2157">Core #2157</a> remains pending.</td>
+      <td>Partial on main; passed with proposed core</td>
+      <td>Separate instances passed on Kitchen 4.2.1. With core #2157 and the Parallels draft lock, two separate creates of the same instance completed with one SSH-reachable VM and one saved UUID. Destroy removed both.</td>
     </tr>
     <tr>
       <td>VM-06</td>
@@ -121,7 +121,7 @@ unverified or depends on a draft. Earlier live results are identified separately
     <tr>
       <td>VM-10</td>
       <td>Partial</td>
-      <td>Live isolation and running-dependent snapshot protection passed on <a href="https://github.com/test-kitchen/kitchen-parallels/pull/23">draft #23</a>. The native stopped-dependent probe removed base disk references, but did not establish a successful boot after detach. The draft still conflicts with main and needs the core hook.</td>
+      <td>Live isolation and running-dependent snapshot protection passed on <a href="https://github.com/test-kitchen/kitchen-parallels/pull/23">draft #23</a>. Stock Parallels accepted snapshot deletion with stopped dependants and removed disk references, but a previously bootable clone then entered UEFI setup. Safe detach is unverified.</td>
     </tr>
     <tr>
       <td>VM-11</td>
@@ -496,11 +496,22 @@ barrier held two regular <code class="highlighter-rouge">kitchen create</code> c
 Both then reached the provider registration boundary with different UUIDs.
 The fixture intercepted registration before either VM was created.</p>
 
-<p>When the Parallels adapter uses the proposed contract, start two independent
-Kitchen processes against the same fresh instance and overlap their create
-attempts. Verify the lock is acquired before saved state is read, both callers
-converge on one saved provider UUID, and the backend contains exactly one new
-VM. Destroy the instance and check that the VM and its state are gone.</p>
+<p>The positive live run used core #2157 at
+<code class="highlighter-rouge">a113db553393e80bb08b50f733a030aed786f4df</code> and a local Parallels integration
+checkout at <code class="highlighter-rouge">19c2d6b0c7217ccfbb74c1927c9f9fc8471b2799</code>. It combined the
+fixes from #33 and #34 with the lock in Parallels #23 and the symlink protection
+used in UTM #23. Core took the provider lock before reading saved state.</p>
+
+<p>Two independent <code class="highlighter-rouge">kitchen create alpha-img07</code> processes started together and
+both exited successfully. Host inventory contained exactly one new running
+VM, and the project’s single state file named that UUID. A separate
+<code class="highlighter-rouge">kitchen exec</code> reached the guest over SSH. <code class="highlighter-rouge">kitchen destroy</code> removed the VM
+and its saved state and restored the original inventory. The local integration
+does not establish support on released Kitchen.
+Its local test suite passed all 58 cases against both Kitchen 4.2.1 and the
+exact #2157 checkout.
+<a href="https://github.com/test-kitchen/test-kitchen/pull/2157">Core lifecycle #2157</a> ·
+<a href="https://github.com/test-kitchen/kitchen-utm/pull/23">UTM lock #23</a></p>
 
 <h2 id="vm-06-project-status-and-provider-inventory">VM-06 project status and provider inventory</h2>
 
@@ -569,10 +580,11 @@ CPUs. The run exited successfully and restored the original VM inventory.</p>
 
 <p>With two stopped linked dependants, Parallels Desktop 27.1.0 accepted native
 snapshot deletion. Both clone disk descriptors had referenced the base before
-deletion and neither referenced it afterwards. The follow-up did not obtain a
-successful Guest Tools command from the first detached clone, so guest boot
-and data integrity after detach remain unverified. Both native probes removed
-their disposable clones and base and restored the original inventory.</p>
+deletion and neither referenced it afterwards. In a follow-up with two
+disposable clones, both guests booted before deletion and each wrote its own
+UUID marker to disk. After deletion, the first clone entered the Parallels ARM
+UEFI setup screen instead of booting Ubuntu. This prevented an in-guest
+identity and data check after detach. The driver and draft #23 were unchanged.</p>
 
 <h2 id="sequencing">Sequencing</h2>
 
@@ -582,8 +594,9 @@ with Parallels main. The original core lifecycle PR is closed. Core main and
 the latest release, v4.2.1, lack the hook. The draft pin works for verification.
 #27 has a different CI core pin from its earlier live run.
 <a href="https://github.com/test-kitchen/test-kitchen/pull/2153">Core lifecycle PR</a></li>
-  <li>Different-instance creation and direct SSH identity passed on main without a
-driver change. Same-instance process coordination remains open under VM-05.</li>
+  <li>Different-instance creation passed on released core. The same-instance
+run passed with the proposed lifecycle hook and awaits core release and
+provider adoption.</li>
   <li>The IMG-07 fix PRs have green CI and independent review. GitHub requires a
 distinct approving maintainer before an automatic squash merge can run.
 The main-branch rerun follows both merges.
@@ -597,11 +610,18 @@ canonical architecture and accepts a <code class="highlighter-rouge">before_publ
 source check after tar and before atomic publication. Parallels still uses
 its current packaging path with released Kitchen. Integrate the helper
 against this core candidate while preserving that path.
-<a href="https://github.com/test-kitchen/test-kitchen/pull/2160">Core package publication #2160</a>
-Host-only peer and WAN isolation (NET-04) is the next useful Parallels
-network check. Use its own PR if the check exposes a provider gap. Keep shared
-command work in core.</li>
+<a href="https://github.com/test-kitchen/test-kitchen/pull/2160">Core package publication #2160</a></li>
 </ul>
+
+<p>The exact #2160 helper passed a Parallels-shaped fixture. It archived the
+<code class="highlighter-rouge">.pvm</code> payload with <code class="highlighter-rouge">provider: parallels</code> and <code class="highlighter-rouge">architecture: arm64</code> in
+<code class="highlighter-rouge">metadata.json</code>, and a failing final source check left no output. The live
+IMG-07 run still uses the released Parallels path. Provider integration must
+obtain the exported guest architecture and retain recovery staging if clone
+unregistration cannot be confirmed.
+  Host-only peer and WAN isolation (NET-04) is the next useful Parallels
+  network check. Use its own PR if the check exposes a provider gap. Keep shared
+  command work in core.</p>
 
   </main>
   <footer class="site-footer">
