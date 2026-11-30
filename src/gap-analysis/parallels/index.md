@@ -19,7 +19,7 @@ unverified or depends on a draft. Earlier live results are identified separately
 | IMG-04 | Partial | Native ARM64 import passed. Verify incompatible and unavailable provider/architecture tuples through the common selector. |
 | IMG-05 | Partial | #27 covers corrupt archives with a test HTTP server. Core owns credentials, redirects, proxies and catalogue fallback. |
 | IMG-06 | Partial | Earlier #27 live runs checked cache reuse and lease release. Core owns cache listing, pruning and reporting. |
-| IMG-07 | Partial | [Stopped-instance packaging #22](https://github.com/test-kitchen/kitchen-parallels/pull/22) landed. Run a clean export/import/boot round trip. |
+| IMG-07 | Partial | The live identity checks passed for a prepared Ubuntu ARM64 box. Retry preserved both VM UUIDs and SSH host keys. Rebuilding alpha changed only alpha's identities. The test intervened to avoid inherited NIC collisions and stale IPv4 reporting. |
 | VM-01 | Partial | Live create and destroy passed, with distinct UUIDs during the two-guest run. Verify running versus stale status through core. |
 | VM-02 | Gap | Implement provider halt/reload/reboot when core defines the operations. Verify disk retention and the supported hardware changes. |
 | VM-03 | Gap | Startup can resume a guest. Public suspend/resume operations still need the shared contract and resumed-state evidence. |
@@ -60,6 +60,60 @@ unverified or depends on a draft. Earlier live results are identified separately
 | TOOL-08 | N/A | No extension claims were identified. |
 
 <!-- markdownlint-enable MD013 -->
+
+## IMG-07 reusable-box identity
+
+Passed on 30 November 2026 using Parallels Desktop 27.1.0 (58756), Test
+Kitchen 4.2.1, driver commit `141da07865f5310dea24fe57401f15029fec5cc1`
+and a disposable Ubuntu 24.04 ARM64 template.
+
+The template was stopped and packaged after configuring the guest's SSH
+service to generate missing host keys at startup and removing the template's
+existing keys. DHCP gave neither the Shared nor Host-Only test template an
+IPv4 address. The successful run used explicit Host-Only IPv4 addresses. The
+template's temporary guest address override was removed before packaging.
+An earlier export booted without SSH keys because validation ran first. The
+final template generated missing keys before validating the SSH service.
+The box inspection found no test host paths or embedded forwarding rules
+in the VM configuration. Shared NAT rules stayed unchanged.
+The parallel readiness attempt timed out. The identity comparisons used
+the same exported archive and created the two instances sequentially.
+Parallels Tools was restarted inside affected disposable guests when the
+provider listed only IPv6 even though the configured IPv4 SSH endpoint
+already worked.
+Where native inventory still omitted IPv4, the test harness supplied the
+address read directly from that disposable guest. UUIDs and fingerprints
+were measured from the real VM and SSH endpoint.
+The archive also carried a virtual NIC MAC that the two imports inherited.
+The final run assigned each disposable import a fresh MAC after registration
+and before boot. The live result therefore covers VM and SSH host-key identity
+with isolated endpoints. Automatic NIC identity on import remains open.
+
+The UUIDs came from Kitchen state. The SSH identities are SHA-256 fingerprints
+of the Ed25519 host keys presented over each guest's SSH endpoint. The test
+matched each offered key to the public host key read inside the named guest.
+The table shows abbreviated values.
+
+<!-- markdownlint-disable MD013 -->
+
+| Step | Alpha VM UUID | Alpha SSH key | Beta VM UUID | Beta SSH key |
+| --- | --- | --- | --- | --- |
+| Fresh imports | `d1736927-a413-4e` | `SHA256:VxodtcmsJ` | `0229e5c2-4a27-45` | `SHA256:kYElFIkZb` |
+| Create retry | `d1736927-a413-4e` | `SHA256:VxodtcmsJ` | `0229e5c2-4a27-45` | `SHA256:kYElFIkZb` |
+| Rebuild alpha | `febbfb24-c968-4b` | `SHA256:HcguR7ldb` | `0229e5c2-4a27-45` | `SHA256:kYElFIkZb` |
+
+<!-- markdownlint-enable MD013 -->
+
+To exercise the driver on retry, the test removed only the disposable guests'
+saved create-completion markers, leaving their recorded provider identities in
+place. Kitchen invoked create on both again and reused both VMs. Destroying and
+recreating alpha produced a new VM UUID and SSH host key. Beta kept both of its
+identities. Final cleanup restored the original VM inventory and removed the
+disposable Kitchen state. The input and exported archives retained their
+respective checksums throughout the test.
+
+Exported box SHA-256:
+`7ba2040bbe1dd2f82a9a27dc0d1aca7d98d8670948bb837639c56606e82dae12`
 
 ## VM-05 creation and SSH identity
 

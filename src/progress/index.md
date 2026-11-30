@@ -18,6 +18,8 @@ Two different instances created concurrently from one image, reached separate SS
 
 [Linked-clone draft](https://github.com/test-kitchen/kitchen-parallels/pull/23)
 
+[Reusable-box identity test (IMG-07)](../gap-analysis/parallels/#img-07-reusable-box-identity)
+
 ## VirtualBox
 
 The driver rollout tracker records the evidence and remaining checks for all capability IDs, including network isolation and parallel creation.
