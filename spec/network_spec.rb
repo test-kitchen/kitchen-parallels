@@ -70,6 +70,32 @@ describe Kitchen::Driver::Parallels do
     end
   end
 
+  it "rejects a peer's saved static address when provider inventory is stale" do
+    cidr = "10.37.129.10/24"
+    with_network_driver({ mode: "host-only", static_ip: cidr }, network_mode: "host-only", static_ip: cidr) do |driver, state, vm|
+      peer_uuid = "11111111-1111-4111-8111-111111111111"
+      peer_name = "kitchen-peer-#{peer_uuid}"
+      Kitchen::StateFile.new(driver[:kitchen_root], "peer").write(
+        parallels_uuid: peer_uuid, parallels_name: peer_name,
+        parallels_network: { static_ip: "10.37.129.10/25" }
+      )
+      peer = { "uuid" => peer_uuid, "name" => peer_name, "status" => "running", "ip_configured" => "fe80::42" }
+      vm["ip_configured"] = "fe80::24"
+      command = lambda do |_, operation, *_, **_|
+        case operation
+        when "list" then JSON.generate([vm, peer])
+        when "exec" then ""
+        else flunk("Unexpected command: #{operation}")
+        end
+      end
+      driver.stub(:command, command) do
+        error = assert_raises(Kitchen::ActionFailed) { driver.create(state) }
+        assert_includes error.message, "Multiple running Parallels VMs use 10.37.129.10"
+      end
+      refute state.key?(:hostname)
+    end
+  end
+
   it "waits for the requested host-only address rather than an earlier reported address" do
     with_network_driver({ mode: "host-only", static_ip: "10.37.129.10/24" }, network_mode: "host-only", static_ip: "10.37.129.10/24") do |driver, state, vm|
       vm["ip_configured"] = "10.37.129.9,10.37.129.10"
