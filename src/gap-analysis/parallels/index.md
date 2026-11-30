@@ -19,7 +19,7 @@ unverified or depends on a draft. Earlier live results are identified separately
 | IMG-04 | Partial | Native ARM64 import passed. Verify incompatible and unavailable provider/architecture tuples through the common selector. |
 | IMG-05 | Partial | #27 covers corrupt archives with a test HTTP server. Core owns credentials, redirects, proxies and catalogue fallback. |
 | IMG-06 | Partial | Earlier #27 live runs checked cache reuse and lease release. Core owns cache listing, pruning and reporting. |
-| IMG-07 | Partial | The live identity checks passed for a prepared Ubuntu ARM64 box. Retry preserved both VM UUIDs and SSH host keys. Rebuilding alpha changed only alpha's identities. The test intervened to avoid inherited NIC collisions and stale IPv4 reporting. |
+| IMG-07 | Partial on main; passed on the combined PRs | A live rerun with both proposed fixes passed without test-side MAC or IPv4 workarounds. Fresh imports received distinct VM IDs, SSH host keys and NIC MACs. Retry preserved both guests. Rebuilding Alpha changed only Alpha. |
 | VM-01 | Partial | Live create and destroy passed, with distinct UUIDs during the two-guest run. Verify running versus stale status through core. |
 | VM-02 | Gap | Implement provider halt/reload/reboot when core defines the operations. Verify disk retention and the supported hardware changes. |
 | VM-03 | Gap | Startup can resume a guest. Public suspend/resume operations still need the shared contract and resumed-state evidence. |
@@ -62,6 +62,53 @@ unverified or depends on a draft. Earlier live results are identified separately
 <!-- markdownlint-enable MD013 -->
 
 ## IMG-07 reusable-box identity
+
+### Rerun with both proposed fixes
+
+On 30 November 2026, the native run passed on Parallels Desktop 27.1.0
+(58756), Test Kitchen 4.2.1 and Ubuntu 24.04 ARM64. The integration checkout
+at `67bffb986e01fa483ee70b37383d22c4dbd6d434` combines the two fixes.
+[NIC MAC PR][parallels-mac-pr] · [Static IPv4 PR][parallels-ip-pr]
+
+The stopped template generated SSH host keys on guest startup. The two
+imports used explicit Host-Only IPv4 addresses and ordinary Kitchen create.
+The harness invoked native Parallels commands throughout. It applied no MAC
+override, Tools restart, or host inventory substitution. It compared each
+offered Ed25519 SSH key with the fingerprint read directly inside the VM.
+UUIDs and fingerprints are abbreviated below.
+
+During Alpha's rebuild, Parallels inventory reported only an IPv6 link-local
+address while the guest itself had the requested static IPv4. Kitchen
+continued through its normal IPv4 SSH readiness retries and connected.
+
+<!-- markdownlint-disable MD013 -->
+
+| Step | Guest | VM UUID | Ed25519 SHA-256 | NIC MAC |
+| --- | --- | --- | --- | --- |
+| Fresh import | Alpha | `f07fe813-a67` | `SHA256:5aTUObXNI` | `00:1c:42:08:dd:fc` |
+| Fresh import | Beta | `a394c90e-cce` | `SHA256:7tiHbr78g` | `00:1c:42:a4:96:a8` |
+| Create retry | Alpha | `f07fe813-a67` | `SHA256:5aTUObXNI` | `00:1c:42:08:dd:fc` |
+| Create retry | Beta | `a394c90e-cce` | `SHA256:7tiHbr78g` | `00:1c:42:a4:96:a8` |
+| Rebuild Alpha | Alpha | `a4808ae6-be3` | `SHA256:5YGg4wsEe` | `00:1c:42:76:94:db` |
+| Rebuild Alpha | Beta | `a394c90e-cce` | `SHA256:7tiHbr78g` | `00:1c:42:a4:96:a8` |
+
+<!-- markdownlint-enable MD013 -->
+
+To exercise real create retries, the harness removed the disposable guests'
+create-completion markers and retained their saved provider identities. After
+the retries, both UUIDs, SSH host keys and MACs matched the first imports.
+Destroying and creating Alpha again changed all three for Alpha. Beta kept
+all three throughout. Cleanup restored the original VM inventory and Shared
+NAT rules, removed the test Kitchen state, and preserved the checksums of
+the input and exported archives.
+
+Exported box SHA-256:
+`49b13fbccab7587a2ca6f5648f75749b8c759083ce359c33a45ca70f0f36256c`
+
+[parallels-mac-pr]: https://github.com/test-kitchen/kitchen-parallels/pull/33
+[parallels-ip-pr]: https://github.com/test-kitchen/kitchen-parallels/pull/34
+
+### Earlier run with test-side recovery
 
 Passed on 30 November 2026 using Parallels Desktop 27.1.0 (58756), Test
 Kitchen 4.2.1, driver commit `141da07865f5310dea24fe57401f15029fec5cc1`
