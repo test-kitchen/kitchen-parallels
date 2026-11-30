@@ -4,6 +4,12 @@
 require "find" unless defined?(Find)
 require "rexml/document" unless defined?(REXML::Document)
 
+begin
+  require "kitchen/box/package"
+rescue LoadError => e
+  raise unless e.path == "kitchen/box/package"
+end
+
 module Kitchen
   module Driver
     module ParallelsPackage
@@ -32,16 +38,16 @@ module Kitchen
         stage = Dir.mktmpdir(".parallels-package-", File.dirname(output))
         name = "kitchen-package-#{SecureRandom.uuid}"
         bundle = File.join(stage, "#{name}.pvm")
-        packaging_clone(source_uuid, name, stage, bundle, disks) { stage = nil }
+        clone = packaging_clone(source_uuid, name, stage, bundle, disks) { stage = nil }
         verify_package_source(state)
         validate_package_bundle(bundle)
         backup = File.join(bundle, "config.pvs.backup")
         File.unlink(backup) if File.file?(backup)
-        File.write(File.join(stage, "metadata.json"), JSON.generate(provider: "parallels"))
-        archive = File.join(stage, "package.box")
-        command("/usr/bin/tar", "-cf", archive, "-C", stage, "metadata.json", File.basename(bundle))
-        File.chmod(0o600, archive)
-        File.link(archive, output)
+        if defined?(Box::Package)
+          publish_shared_package(output, bundle, clone, state)
+        else
+          publish_legacy_package(output, bundle, stage)
+        end
         info("Packaged #{instance.name} to #{output}")
         output
       rescue Errno::EEXIST
@@ -53,6 +59,28 @@ module Kitchen
       end
 
       private
+
+      def publish_shared_package(output, bundle, clone, state)
+        cpu = clone.dig("Hardware", "cpu")
+        unless cpu.is_a?(Hash) && cpu.values_at("type", "mode") == %w{arm 64}
+          raise ActionFailed, "Could not confirm the exported Parallels VM architecture for shared packaging"
+        end
+
+        package = Box::Package.new(output, provider: "parallels", architecture: "arm64")
+        package.publish(runner: method(:command), before_publish: -> { verify_package_source(state) }) do |payload|
+          name = File.basename(bundle)
+          File.rename(bundle, File.join(payload, name))
+          [name]
+        end
+      end
+
+      def publish_legacy_package(output, bundle, stage)
+        File.write(File.join(stage, "metadata.json"), JSON.generate(provider: "parallels"))
+        archive = File.join(stage, "package.box")
+        command("/usr/bin/tar", "-cf", archive, "-C", stage, "metadata.json", File.basename(bundle))
+        File.chmod(0o600, archive)
+        File.link(archive, output)
+      end
 
       def verify_package_source(state)
         persisted = refuse_package_with_injected_key(state)
@@ -152,6 +180,7 @@ module Kitchen
         end
 
         scrub_package_sharing(clone_uuid, details)
+        details
       ensure
         begin
           clone_uuid ||= package_clone_uuid(source_uuid, name, bundle)
