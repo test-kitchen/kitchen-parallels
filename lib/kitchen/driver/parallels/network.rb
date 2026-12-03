@@ -51,7 +51,7 @@ module Kitchen
         return unless network[:mode]
 
         arguments = ["--type", network.fetch(:mode)]
-        arguments.concat(["--iface", network.fetch(:bridge_interface)]) if network[:bridge_interface]
+        arguments.push("--iface", network.fetch(:bridge_interface)) if network[:bridge_interface]
         prlctl("set", uuid, "--device-set", "net0", *arguments)
         return unless network[:static_ip]
 
