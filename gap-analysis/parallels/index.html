@@ -166,7 +166,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-08</td>
       <td>Partial</td>
-      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication has fixture coverage only.</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication has fixture coverage only. The HTTPS listener passed a trusted TLS handshake, but Kitchen 4.3.0 could not load the private CA.</td>
     </tr>
     <tr>
       <td>NET-09</td>
@@ -836,8 +836,20 @@ for the positive test.
 <a href="https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/how-to-use-remote-desktop">Microsoft Remote Desktop prerequisites</a></p>
 
 <p>All disposable guests and the leftover
-timed-out test container were removed. WinRM HTTPS certificate verification
-remains open.</p>
+timed-out test container were removed.</p>
+
+<p>A fresh disposable Windows ARM64 copy configured a WinRM HTTPS listener and
+client certificate mapping. The fixture’s SSH forwarding policy was extended
+only to guest loopback port 5986. Through that tunnel, curl validated the
+listener with the temporary CA and received an HTTP response while offering
+the client certificate. On Parallels main at
+<code class="highlighter-rouge">40245f5ebaae66d5ff7f55840435c2e85b174c44</code>, Kitchen 4.3.0 reached the listener
+during <code class="highlighter-rouge">kitchen create</code> but stopped with <code class="highlighter-rouge">unable to get local issuer certificate</code>
+with peer verification enabled and <code class="highlighter-rouge">SSL_CERT_FILE</code> set to the temporary CA.
+The bundled HTTPClient uses its own CA bundle and Kitchen 4.3.0 does not pass
+WinRM’s <code class="highlighter-rouge">ca_trust_path</code> option. An authenticated Kitchen command remains
+unverified. The test removed the disposable VM and restored the original
+provider inventory.</p>
 
 <h2 id="linked-clones-on-23">Linked clones on #23</h2>
 
