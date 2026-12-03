@@ -160,8 +160,8 @@ identify their own checkout and Kitchen version.</p>
     </tr>
     <tr>
       <td>NET-07</td>
-      <td>Generated keys, SSH agent and command proxy verified</td>
-      <td>Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. An isolated Linux client authenticated directly with its disposable agent and failed with the same agent emptied. Agent forwarding was absent by default and exposed the expected fingerprint when enabled. Password, HTTP CONNECT, and SSH gateway cases remain unverified for Parallels.</td>
+      <td>Verified for Linux SSH on Kitchen 4.3.0</td>
+      <td>Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. An isolated Linux client authenticated directly with its disposable agent and failed with the same agent emptied. Agent forwarding was absent by default and exposed the expected fingerprint when enabled. Password, authenticated HTTP CONNECT, and SSH gateway controls also passed.</td>
     </tr>
     <tr>
       <td>NET-08</td>
@@ -770,10 +770,22 @@ A command succeeded with the disposable key loaded into its agent.
 By default, the guest saw no forwarded agent socket. With
 <code class="highlighter-rouge">forward_agent: true</code>, the socket was present and <code class="highlighter-rouge">ssh-add -l</code> in the guest
 reported the expected key fingerprint. Removing that key from the same agent
-caused an authentication failure. Password, authenticated HTTP CONNECT,
-and SSH gateway cases remain unverified for the Parallels setup.
+caused an authentication failure.
 The guest, client and temporary private key were removed. The VM and NAT
 inventories returned to their original state.</p>
+
+<p>Two further isolated Kitchen 4.3.0 client runs used the same main driver.
+The disposable guest accepted the configured password and rejected a wrong
+one. A loopback HTTP CONNECT proxy rejected bad proxy credentials, accepted
+the valid credentials for the saved guest endpoint, and returned the same
+boot ID as the direct connection. The configured test credentials were absent
+from the checked command output, proxy results, text logs and Kitchen state.</p>
+
+<p>For the SSH gateway case, two Host-Only guests were created. A wrong gateway
+user failed authentication. The valid gateway connected to the same target
+boot ID as the direct command, and the target reported the gateway’s IPv4 as
+the SSH source. Cleanup removed both guests and restored the original
+inventories.</p>
 
 <h2 id="linked-clones-on-23">Linked clones on #23</h2>
 
