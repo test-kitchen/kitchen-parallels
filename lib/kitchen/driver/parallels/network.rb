@@ -27,6 +27,7 @@ module Kitchen
 
         unless forward.nil?
           raise ActionFailed, "driver.port_forward requires shared networking" unless mode == "shared"
+
           forward = normalize_port_forward(forward)
         end
 
@@ -63,7 +64,7 @@ module Kitchen
         return unless network[:mode]
 
         arguments = ["--type", network.fetch(:mode)]
-        arguments.concat(["--iface", network.fetch(:bridge_interface)]) if network[:bridge_interface]
+        arguments.push("--iface", network.fetch(:bridge_interface)) if network[:bridge_interface]
         prlctl("set", uuid, "--device-set", "net0", *arguments)
         return unless network[:static_ip]
 
