@@ -3,6 +3,8 @@
 
 require "etc" unless defined?(Etc)
 
+require "socket" unless defined?(Socket)
+
 module Kitchen
   module Driver
     module ParallelsNetwork
@@ -55,11 +57,20 @@ module Kitchen
             raise ActionFailed, "The Parallels TCP forward name or host port is already in use"
           end
 
+          ensure_forward_port_available(host_port)
           state[:parallels_forward_attempted] = true
           checkpoint(state)
           arguments = [name, host_port, expected.fetch("destination IP/VM id"), expected.fetch("destination port")]
           command("prlsrvctl", "net", "set", "Shared", "--nat-tcp-add", arguments.join(","))
         end
+      end
+
+      def ensure_forward_port_available(port)
+        Socket.open(Socket::AF_INET, Socket::SOCK_STREAM) do |socket|
+          socket.bind(Socket.sockaddr_in(port, "0.0.0.0"))
+        end
+      rescue Errno::EADDRINUSE
+        raise ActionFailed, "The Parallels Shared TCP host port #{port} is already in use by a local listener"
       end
 
       def remove_port_forward(state)
