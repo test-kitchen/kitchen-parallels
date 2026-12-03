@@ -33,7 +33,7 @@ identify their own checkout and Kitchen version.
 | VM-11 | Gap | Verify whether guest hostname and graceful stop with a timeout can be offered reliably. |
 | NET-01 | Verified for direct Linux SSH on main | Kitchen used the saved direct IPv4 endpoint and configured user and supplied key. PTY login and noninteractive execution worked on 4.3.0. |
 | NET-02 | N/A for the current Kitchen transport | The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests. |
-| NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. The guest replied directly, but both Kitchen VM-ID and native guest-IPv4 rules timed out when this Mac sent to its loopback or Wi-Fi address. The native CLI takes a source port without a bind address. [#47](https://github.com/test-kitchen/kitchen-parallels/pull/47) verified opt-in alternate TCP-port selection, stable retry after the requested port was released, and cleanup. |
+| NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. UDP replied directly, but both rule forms timed out from this Mac and a local Docker Linux client. A TCP control also timed out on the Docker-to-host forwarding path. The native CLI takes a source port without a bind address. [#47](https://github.com/test-kitchen/kitchen-parallels/pull/47) verified opt-in alternate TCP-port selection, stable retry after the requested port was released, and cleanup. |
 | NET-04 | Partial | Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, [#42](https://github.com/test-kitchen/kitchen-parallels/pull/42) completed a disposable static host-only create and SSH without a diagnostic ping. [#46](https://github.com/test-kitchen/kitchen-parallels/pull/46) covers a second observed Guest Tools error within the static setup deadline. A separate main run timed out before host-only DHCP supplied an IPv4 address. Two static guests passed SSH and peer traffic on one named private network on [#48](https://github.com/test-kitchen/kitchen-parallels/pull/48) plus [#49](https://github.com/test-kitchen/kitchen-parallels/pull/49). Guests on the default and named networks could reach their own host adapter but could not reach each other. [#50](https://github.com/test-kitchen/kitchen-parallels/pull/50) completed a static rebuild with working SSH and no manual intervention. DHCP remains open. |
 | NET-05 | Verified on #44, pending merge | On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration. |
 | NET-06 | Verified for two adapters inherited from a box on main | Two concurrent imports had four distinct MACs, each matching the live guest interface. Kitchen SSH and the default route used the Shared adapter. Both guests reached each other through the separate Host-Only adapter. The fixture needed temporary management addressing and a guest boot intervention because DHCP was unavailable. Kitchen destroyed both guests and restored provider inventory. |
@@ -398,6 +398,16 @@ The candidate is pending merge.
 
 [#41 TCP collision](https://github.com/test-kitchen/kitchen-parallels/pull/41)
 and [#45 UDP forwarding](https://github.com/test-kitchen/kitchen-parallels/pull/45)
+
+The local Docker Linux client received a UDP reply directly from the guest.
+The same client got no reply through either the Kitchen VM-ID rule or the
+native guest-IPv4 rule when sending to the Mac's Wi-Fi, Ethernet or Shared
+adapter addresses. The guest logged the direct request and no forwarded
+requests. A second run registered TCP and UDP at the same numeric port.
+The Linux client read the guest's SSH banner directly. The native TCP
+control and UDP rule both timed out on the Docker-to-host forwarding
+path. These tests do not establish whether an independent LAN machine
+can use the rules. All temporary rules and guests were removed.
 
 ## NET-04 host-only DHCP
 
