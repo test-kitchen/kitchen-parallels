@@ -37,7 +37,7 @@ identify their own checkout and Kitchen version.
 | NET-04 | Partial | Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, [#42](https://github.com/test-kitchen/kitchen-parallels/pull/42) completed a disposable static host-only create and SSH without a diagnostic ping. [#46](https://github.com/test-kitchen/kitchen-parallels/pull/46) covers a second observed Guest Tools error within the static setup deadline. A separate main run timed out before host-only DHCP supplied an IPv4 address. Two static guests passed SSH and peer traffic on one named private network on [#48](https://github.com/test-kitchen/kitchen-parallels/pull/48) plus [#49](https://github.com/test-kitchen/kitchen-parallels/pull/49). Guests on the default and named networks could reach their own host adapter but could not reach each other. [#50](https://github.com/test-kitchen/kitchen-parallels/pull/50) completed a static rebuild with working SSH and no manual intervention. DHCP remains open. |
 | NET-05 | Verified on #44, pending merge | On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration. |
 | NET-06 | Verified for two adapters inherited from a box on main | Two concurrent imports had four distinct MACs, each matching the live guest interface. Kitchen SSH and the default route used the Shared adapter. Both guests reached each other through the separate Host-Only adapter. The fixture needed temporary management addressing and a guest boot intervention because DHCP was unavailable. Kitchen destroyed both guests and restored provider inventory. |
-| NET-07 | Generated keys, SSH agent and command proxy verified | Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. An isolated Linux client authenticated directly with its disposable agent and failed with the same agent emptied. Its client used the released core tag and the Parallels main driver. |
+| NET-07 | Generated keys, SSH agent and command proxy verified | Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. An isolated Linux client authenticated directly with its disposable agent and failed with the same agent emptied. Agent forwarding was absent by default and exposed the expected fingerprint when enabled. Password, HTTP CONNECT, and SSH gateway cases remain unverified for Parallels. |
 | NET-08 | Partial | [WinRM #26](https://github.com/test-kitchen/kitchen-parallels/pull/26) verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. HTTPS certificate authentication has fixture coverage only. |
 | NET-09 | N/A | The driver offers no remote sharing feature. |
 | NET-10 | Verified for Linux SSH on main | Kitchen 4.3.0 logged in over a PTY, transferred and ran a shell provisioner, and returned a host command failure reporting remote exit 23. |
@@ -483,7 +483,11 @@ at `40245f5ebaae66d5ff7f55840435c2e85b174c44`. The disposable guest was
 prepared with the networking stack. The isolated client used the saved
 guest address directly and supplied no key file or password to Kitchen.
 A command succeeded with the disposable key loaded into its agent.
-Removing that key from the same agent caused an authentication failure.
+By default, the guest saw no forwarded agent socket. With
+`forward_agent: true`, the socket was present and `ssh-add -l` in the guest
+reported the expected key fingerprint. Removing that key from the same agent
+caused an authentication failure. Password, authenticated HTTP CONNECT,
+and SSH gateway cases remain unverified for the Parallels setup.
 The guest, client and temporary private key were removed. The VM and NAT
 inventories returned to their original state.
 
