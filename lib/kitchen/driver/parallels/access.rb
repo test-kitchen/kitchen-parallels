@@ -96,11 +96,14 @@ module Kitchen
         with_guest_session_retry(deadline) { prlctl("exec", uuid, *arguments) }
       end
 
-      def with_guest_session_retry(deadline, retry_delay: -> { 2 })
+      def with_guest_session_retry(deadline, retry_delay: -> { 2 }, retry_invalid_job: false)
         yield
       rescue ActionFailed => e
-        raise unless e.message.include?("Unable to open new session in this virtual machine") &&
-          Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
+        unavailable = e.message.include?("Unable to open new session in this virtual machine")
+        invalid_job = retry_invalid_job && e.message.lines.any? do |line|
+          line.strip == "STDERR: PrlJob_GetRetCode: Invalid argument. An invalid argument was passed."
+        end
+        raise unless (unavailable || invalid_job) && Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
 
         sleep(retry_delay.call)
         retry
