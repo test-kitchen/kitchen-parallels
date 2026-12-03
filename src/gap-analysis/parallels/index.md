@@ -38,7 +38,7 @@ identify their own checkout and Kitchen version.
 | NET-05 | Verified on #44, pending merge | On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration. |
 | NET-06 | Verified for two adapters inherited from a box on main | Two concurrent imports had four distinct MACs, each matching the live guest interface. Kitchen SSH and the default route used the Shared adapter. Both guests reached each other through the separate Host-Only adapter. The fixture needed temporary management addressing and a guest boot intervention because DHCP was unavailable. Kitchen destroyed both guests and restored provider inventory. |
 | NET-07 | Verified for Linux SSH on Kitchen 4.3.0 | Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. An isolated Linux client authenticated directly with its disposable agent and failed with the same agent emptied. Agent forwarding was absent by default and exposed the expected fingerprint when enabled. Password, authenticated HTTP CONNECT, and SSH gateway controls also passed. |
-| NET-08 | Partial | [WinRM #26](https://github.com/test-kitchen/kitchen-parallels/pull/26) verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. RDP started, but an authentication-only client timed out. WinRM HTTPS certificate authentication has fixture coverage only. |
+| NET-08 | Partial | [WinRM #26](https://github.com/test-kitchen/kitchen-parallels/pull/26) verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication has fixture coverage only. |
 | NET-09 | N/A | The driver offers no remote sharing feature. |
 | NET-10 | Verified for Linux SSH on main | Kitchen 4.3.0 logged in over a PTY, transferred and ran a shell provisioner, and returned a host command failure reporting remote exit 23. |
 | GUEST-01 | Verified for the Linux shell provisioner on main | Kitchen 4.3.0 completed the shell provisioner, surfaced an intentional failure, then succeeded on retry after its trigger was removed. |
@@ -544,7 +544,14 @@ An earlier Host-Only attempt timed out before SSH authenticated.
 
 The disposable guest's Remote Desktop service started, but the isolated
 FreeRDP authentication-only client timed out. No authenticated RDP
-session was verified in this run. All disposable guests and the leftover
+session was verified in this run. A follow-up queried the Windows
+registry and found `EditionID=CoreSingleLanguage` (Windows Home Single
+Language). Microsoft documents that an RDP host needs a supported edition
+such as Windows Pro. A disposable RDP-capable Windows guest is required
+for the positive test.
+[Microsoft Remote Desktop prerequisites](https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/how-to-use-remote-desktop)
+
+All disposable guests and the leftover
 timed-out test container were removed. WinRM HTTPS certificate verification
 remains open.
 
