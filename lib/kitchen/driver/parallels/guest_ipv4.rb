@@ -15,7 +15,11 @@ module Kitchen
         start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         deadline = start + config[:ip_timeout]
         lease_fallback_at = start + [10, config[:ip_timeout] / 2.0].min
-        configure_static_guest(uuid, network.fetch(:static_ip), deadline) if static_address
+        if static_address
+          cidr = network.fetch(:static_ip)
+          host = static_host_adapter(network, cidr, deadline)
+          configure_static_guest(uuid, cidr, deadline, host)
+        end
         loop do
           vms = static_address ? vm_list(timeout: static_readiness_remaining(deadline)) : vm_list
           vm = vms.find { |entry| entry.fetch("uuid") == uuid }
@@ -75,9 +79,32 @@ module Kitchen
         false
       end
 
-      def configure_static_guest(uuid, cidr, deadline)
+      def static_host_adapter(network, cidr, deadline)
+        case network[:mode]
+        when "host-only" then name = network.fetch(:host_only_network, "Host-Only")
+        when "shared" then name = "Shared"
+        else return
+        end
+
+        host_network = read_json(
+          command("prlsrvctl", "net", "info", name, "--json", timeout: [2, static_readiness_remaining(deadline)].min),
+          "prlsrvctl net info"
+        )
+        return unless host_network.is_a?(Hash) && host_network["Type"] == network[:mode]
+
+        adapter = host_network["Parallels adapter"]
+        host = adapter["IPv4 address"] if adapter.is_a?(Hash)
+        host if host.is_a?(String) && usable_ipv4?(host) &&
+          host != cidr.split("/").first && IPAddr.new(cidr).include?(host)
+      rescue ActionFailed
+        # An unavailable host-side adapter does not prevent static guest setup.
+        nil
+      end
+
+      def configure_static_guest(uuid, cidr, deadline, host)
         script = <<~'SH'
           cidr=$1
+          host=$2
           # Explicit networking supports images with a single Ethernet adapter.
           nic=
           for device in /sys/class/net/*/device; do
@@ -111,6 +138,10 @@ module Kitchen
               /[[:space:]]dynamic[[:space:]]/ { dynamic = 1 }
               END { exit !(found && !dynamic) }
             '; then
+              # Announce the confirmed IPv4 through traffic on the selected adapter.
+              if [ -n "$host" ] && command -v ping >/dev/null; then
+                ping -I "$nic" -c 1 -W 1 "$host" >/dev/null 2>&1 || true
+              fi
               exit 0
             fi
             sleep 1
@@ -121,7 +152,7 @@ module Kitchen
         # Reapplying this static address is safe if the previous call took effect.
         with_guest_session_retry(deadline, retry_delay: retry_delay, retry_invalid_job: true) do
           remaining = static_readiness_remaining(deadline)
-          arguments = ["timeout", format("%.9fs", remaining), "/bin/sh", "-eu", "-c", script, "kitchen-static-ip", cidr]
+          arguments = ["timeout", format("%.9fs", remaining), "/bin/sh", "-eu", "-c", script, "kitchen-static-ip", cidr, host.to_s]
           prlctl("exec", uuid, Shellwords.join(arguments), timeout: remaining)
         end
       end
