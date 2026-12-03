@@ -155,13 +155,13 @@ identify their own checkout and Kitchen version.</p>
     </tr>
     <tr>
       <td>NET-06</td>
-      <td>Partial on main; single-adapter isolation passed with #33 and #34</td>
-      <td>Two live imports had distinct MACs. Retry and rebuild identity are covered by IMG-07. The MAC fix has fixture coverage for multiple inherited adapters. A live two-adapter import and per-adapter routing remain open.</td>
+      <td>Verified for two adapters inherited from a box on main</td>
+      <td>Two concurrent imports had four distinct MACs, each matching the live guest interface. Kitchen SSH and the default route used the Shared adapter. Both guests reached each other through the separate Host-Only adapter. The fixture needed temporary management addressing and a guest boot intervention because DHCP was unavailable. Kitchen destroyed both guests and restored provider inventory.</td>
     </tr>
     <tr>
       <td>NET-07</td>
-      <td>Generated-key isolation verified on main</td>
-      <td>Two URL-imported guests used distinct Kitchen-generated keys. Destroy removed each guest’s private key and left the other guest reachable until its own teardown. Agent and proxy coverage remains open where advertised.</td>
+      <td>Generated keys and SSH proxy command verified on main</td>
+      <td>Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. Agent-only authentication remains open. The workstation SSH configuration selected its configured IdentityAgent over the disposable agent environment in the initial probe.</td>
     </tr>
     <tr>
       <td>NET-08</td>
@@ -677,6 +677,25 @@ Automatic allocation remains open.</p>
 
 <p><a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41 TCP collision</a>
 and <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45 UDP forwarding</a></p>
+
+<h2 id="net-06-inherited-adapters-and-net-07-ssh-proxy">NET-06 inherited adapters and NET-07 SSH proxy</h2>
+
+<p>Parallels 27.1.0 and released Test Kitchen 4.3.0 ran these checks against
+main at <code class="highlighter-rouge">40245f5ebaae66d5ff7f55840435c2e85b174c44</code>. Two concurrently
+running imports of one disposable box each inherited a Shared adapter and
+a Host-Only adapter. The four provider MACs were distinct and matched the
+guest interfaces. The saved SSH addresses and default routes used the Shared
+adapters. Both guests sent and received ICMP over their Host-Only adapters.
+The fixture needed temporary management addresses and an SSH and user-session
+boot intervention after its DHCP setup stalled. Guest-side test addresses
+were assigned to the private adapters. This run verifies inherited adapter
+identity and routing once addressed. The private network DHCP gap remains
+under NET-04.</p>
+
+<p>On the first import, Kitchen executed a command through its configured
+<code class="highlighter-rouge">ssh_proxy_command</code> using an explicit fixture key. The proxy saw the
+saved guest IPv4 and port 22. Agent-only authentication is unverified.
+Kitchen destroyed both guests and restored the initial VM and NAT inventories.</p>
 
 <h2 id="linked-clones-on-23">Linked clones on #23</h2>
 
