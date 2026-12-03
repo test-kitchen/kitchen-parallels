@@ -476,6 +476,11 @@ for each mode. Each capture recorded four DHCP Discovers and no Offer.
 Neither mode obtained a global IPv4 address. Cleanup again restored
 the original provider VM and network inventories.
 
+An adapter control selected Intel E1000e in the original disposable box
+on default Host-Only. Parallels inventory confirmed the adapter type.
+The guest sent three DHCP Discovers, received no Offer and obtained no
+global IPv4 address. Cleanup restored the original inventories.
+
 ## NET-04 named private network
 
 On stack head `1fc3de368b4dec029f6a4d3d3f793cf2d4219f52`, released Test
