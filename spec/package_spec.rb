@@ -38,6 +38,16 @@ describe "kitchen-parallels package" do
     end
   end
 
+  it "keeps legacy publication when Parallels CPU metadata has no confirmed architecture mapping" do
+    with_package_vm(cpu_type: "unknown") do |driver, state, _, _|
+      output = driver.package(state)
+      Dir.mktmpdir do |destination|
+        box = Kitchen::Box::LocalArchive.new(output, provider: "parallels")
+        assert_equal({ "provider" => "parallels" }, box.extract(destination) { |*args| assert system(*args) })
+      end
+    end
+  end
+
   it "rechecks source provenance after tar and withholds shared publication on change" do
     skip "Shared packaging is unavailable on released Kitchen" unless defined?(Kitchen::Box::Package)
 
@@ -183,7 +193,7 @@ describe "kitchen-parallels package" do
   end
 
   def with_package_vm(status: "stopped", complete: true, missing_extent: false, clone_failure: false,
-    metadata: nil, optical_image: nil, retain_sharing: false)
+    metadata: nil, optical_image: nil, retain_sharing: false, cpu_type: "arm")
     Dir.mktmpdir do |root|
       driver = Kitchen::Driver::Parallels.new(kitchen_root: root)
       driver.finalize_config!(Struct.new(:name, :logger).new("default-ubuntu", Logger.new(File::NULL)))
@@ -219,7 +229,7 @@ describe "kitchen-parallels package" do
               "Advanced" => { "Public SSH keys synchronization" => "off" },
               "State" => args[1] == token ? status : clone["status"],
               "Home" => bundle,
-              "Hardware" => { "cpu" => { "type" => "arm", "mode" => "64" }, "hdd0" => { "image" => File.join(bundle, "disk.hdd") } },
+              "Hardware" => { "cpu" => { "type" => cpu_type, "mode" => "64" }, "hdd0" => { "image" => File.join(bundle, "disk.hdd") } },
             }
             if optical_image
               info["Hardware"]["cdrom0"] = { "image" => optical_image, "state" => "disconnected" }

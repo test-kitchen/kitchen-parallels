@@ -43,8 +43,9 @@ module Kitchen
         validate_package_bundle(bundle)
         backup = File.join(bundle, "config.pvs.backup")
         File.unlink(backup) if File.file?(backup)
-        if defined?(Box::Package)
-          publish_shared_package(output, bundle, clone, state)
+        cpu = clone.dig("Hardware", "cpu")
+        if defined?(Box::Package) && cpu.is_a?(Hash) && cpu.values_at("type", "mode") == %w{arm 64}
+          publish_shared_package(output, bundle, state)
         else
           publish_legacy_package(output, bundle, stage)
         end
@@ -60,12 +61,7 @@ module Kitchen
 
       private
 
-      def publish_shared_package(output, bundle, clone, state)
-        cpu = clone.dig("Hardware", "cpu")
-        unless cpu.is_a?(Hash) && cpu.values_at("type", "mode") == %w{arm 64}
-          raise ActionFailed, "Could not confirm the exported Parallels VM architecture for shared packaging"
-        end
-
+      def publish_shared_package(output, bundle, state)
         package = Box::Package.new(output, provider: "parallels", architecture: "arm64")
         package.publish(runner: method(:command), before_publish: -> { verify_package_source(state) }) do |payload|
           name = File.basename(bundle)
