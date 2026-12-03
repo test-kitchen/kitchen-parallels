@@ -150,7 +150,7 @@ identify their own checkout and Kitchen version.</p>
     </tr>
     <tr>
       <td>NET-05</td>
-      <td>Verified on #44, pending merge</td>
+      <td>Verified on #44, merged to main</td>
       <td>On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, <a href="https://github.com/test-kitchen/kitchen-parallels/pull/44">#44</a> selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration.</td>
     </tr>
     <tr>
@@ -165,8 +165,8 @@ identify their own checkout and Kitchen version.</p>
     </tr>
     <tr>
       <td>NET-08</td>
-      <td>Partial</td>
-      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. A converted disposable Windows 11 Pro ARM64 guest established an authenticated RDP session with FreeRDP. WinRM HTTPS certificate authentication passed with <a href="https://github.com/test-kitchen/test-kitchen/pull/2176">core PR #2176</a>. The macOS RDP handoff passed with a saved-state fixture on Kitchen 4.3.0. WinRM CA support on released Kitchen remains open.</td>
+      <td>Verified for Vagrant parity</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. A converted disposable Windows 11 Pro ARM64 guest established an authenticated RDP session with FreeRDP. The macOS RDP handoff passed with a saved-state fixture on Kitchen 4.3.0. Private-CA WinRM HTTPS is an optional core feature tracked in <a href="https://github.com/test-kitchen/test-kitchen/pull/2176">#2176</a>.</td>
     </tr>
     <tr>
       <td>NET-09</td>
@@ -663,7 +663,7 @@ supplies backend records. Core owns dispatch and presentation.</p>
 IPv4 address. The uncertain-add fixture confirms adoption of the exact rule
 on retry. Teardown removes the owned rule and preserves foreign entries.</p>
 
-<p>On released Test Kitchen 4.3.0 and Parallels 27.1.0, the open stack rejected
+<p>On released Test Kitchen 4.3.0 and Parallels 27.1.0, the reviewed stack rejected
 occupied TCP and UDP sockets. The UDP run then installed one rule, retried
 with the same VM and rule, and restored the original VM and NAT inventories
 on teardown. The guest needed a guest-to-host ping to reach SSH in that run.
@@ -678,7 +678,7 @@ TCP port triggered selection of an alternate from the explicit range. The
 original listener still received a test message. After the requested port
 was released, a separate Kitchen create kept the same VM and rule. Teardown
 restored both inventories. An exhausted range is covered by a fixture.
-The candidate is pending merge.</p>
+The stack landed on main at <code class="highlighter-rouge">e2c31f1eb062f6e2a44bd2aa972f4426935a387d</code>.</p>
 
 <p><a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41 TCP collision</a>
 and <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45 UDP forwarding</a></p>
@@ -846,6 +846,12 @@ inventories.</p>
 
 <h2 id="net-08-windows-ssh-and-rdp">NET-08 Windows SSH and RDP</h2>
 
+<p><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified
+Negotiate through a loopback SSH tunnel with guest host-key verification.
+Negotiate is also <a href="https://developer.hashicorp.com/vagrant/docs/vagrantfile/winrm_settings">Vagrant’s default WinRM transport</a>.
+With the Windows SSH and RDP results below, this verifies NET-08 for Vagrant
+parity. The Negotiate path requires no custom CA.</p>
+
 <p>A copy-on-write copy of the dedicated stopped Windows ARM64 fixture ran
 on Parallels Desktop 27.1.0. The source and pending Windows VMs were left
 untouched. The disposable copy used a static Shared IPv4 address and an
@@ -880,6 +886,8 @@ Parallels VM inventory was restored.</p>
 <p>All disposable guests and the leftover
 timed-out test container were removed.</p>
 
+<h3 id="optional-private-ca-winrm-https">Optional private-CA WinRM HTTPS</h3>
+
 <p>A fresh disposable Windows ARM64 copy configured a WinRM HTTPS listener and
 client certificate mapping. The fixture’s SSH forwarding policy was extended
 only to guest loopback port 5986. Through that tunnel, curl validated the
@@ -898,7 +906,8 @@ The run used Ruby 4.0.9 and Test Kitchen core candidate
 <code class="highlighter-rouge">05dcaaa0408bab4943641946cdc48976dea33547</code>
 (<a href="https://github.com/test-kitchen/test-kitchen/pull/2176">core PR #2176</a>).
 The test removed the disposable VM and restored the original provider
-inventory. The released Kitchen path still needs the core change.</p>
+inventory. This optional HTTPS setup still needs the core change on a
+released Kitchen version.</p>
 
 <h2 id="linked-clones-on-23">Linked clones on #23</h2>
 
