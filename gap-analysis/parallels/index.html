@@ -796,6 +796,18 @@ SSH in 18 seconds, and executed a command without a manual retry or
 diagnostic ping. The named-network guest retained its identity, and
 teardown restored both network configurations and the original inventories.</p>
 
+<p>On merged main at <code class="highlighter-rouge">e2c31f1eb062f6e2a44bd2aa972f4426935a387d</code>
+with Kitchen 4.3.0, three disposable guests used distinct MACs and
+guest-managed secondary addresses in the same subnet. The two guests
+on one named private network exchanged traffic in both directions.
+The guest on the separate default Host-Only network stayed isolated
+despite the overlapping subnet. Repeat create kept the saved identity.
+Rebuilding one guest gave it a new VM ID and MAC, and Kitchen SSH
+returned automatically. Its peer still cached the old MAC for the
+secondary address. After flushing that one entry, peer traffic
+resumed. Removing the other peer preserved cross-network isolation.
+Teardown restored the original inventories.</p>
+
 <h2 id="net-05-explicit-bridge">NET-05 explicit bridge</h2>
 
 <p>On <code class="highlighter-rouge">03198fa561406f3cd1dd9831b50e4c1eafd20ac4</code>, released Test Kitchen
