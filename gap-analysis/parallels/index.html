@@ -141,7 +141,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-03</td>
       <td>Partial</td>
-      <td>Main has live Shared TCP forwarding and cleanup. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41</a> rejected an occupied TCP socket on Kitchen 4.3.0. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45</a> rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. UDP replied directly, but both rule forms timed out from this Mac and a local Docker Linux client. A TCP control also timed out on the Docker-to-host forwarding path. The native CLI takes a source port without a bind address. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/47">#47</a> verified opt-in alternate TCP-port selection, stable retry after the requested port was released, and cleanup.</td>
+      <td>Main has live Shared TCP forwarding and cleanup. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41</a> rejected an occupied TCP socket on Kitchen 4.3.0. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45</a> rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. UDP replied directly, but both rule forms timed out from this Mac and a local Docker Linux client. Both UDP rules and the TCP control also timed out from a bridged LAN peer, although that peer reached a plain Mac UDP listener. The native CLI takes a source port without a bind address. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/47">#47</a> verified opt-in alternate TCP-port selection, stable retry after the requested port was released, and cleanup.</td>
     </tr>
     <tr>
       <td>NET-04</td>
@@ -692,6 +692,17 @@ The Linux client read the guest’s SSH banner directly. The native TCP
 control and UDP rule both timed out on the Docker-to-host forwarding
 path. These tests do not establish whether an independent LAN machine
 can use the rules. All temporary rules and guests were removed.</p>
+
+<p>A disposable Linux client bridged through the Mac’s Ethernet adapter also
+tested ingress from a distinct LAN address. It received a reply from a
+temporary UDP listener bound to the Mac’s Ethernet address. The Mac
+received a reply directly from the Shared guest’s UDP responder. From the
+bridged peer, the Kitchen VM-ID rule, a stock UDP rule targeting the guest
+IPv4, and the stock same-port TCP control all timed out. Parallels
+reported the registered rules. The firewall listed Parallels and its NAT
+helper as permitted, and no host firewall settings were changed.
+Teardown restored the initial VM and NAT inventories. An independent
+physical machine has still not been used.</p>
 
 <h2 id="net-04-host-only-dhcp">NET-04 host-only DHCP</h2>
 
