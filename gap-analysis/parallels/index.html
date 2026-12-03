@@ -141,7 +141,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-03</td>
       <td>Partial</td>
-      <td>Main has live Shared TCP forwarding and cleanup. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41</a> rejected an occupied TCP socket on Kitchen 4.3.0. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45</a> rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. The guest replied directly, but both Kitchen VM-ID and native guest-IPv4 rules timed out when this Mac sent to its loopback or Wi-Fi address. The native CLI takes a source port without a bind address. Automatic allocation remains open.</td>
+      <td>Main has live Shared TCP forwarding and cleanup. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41</a> rejected an occupied TCP socket on Kitchen 4.3.0. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45</a> rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. The guest replied directly, but both Kitchen VM-ID and native guest-IPv4 rules timed out when this Mac sent to its loopback or Wi-Fi address. The native CLI takes a source port without a bind address. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/47">#47</a> verified opt-in alternate TCP-port selection, stable retry after the requested port was released, and cleanup.</td>
     </tr>
     <tr>
       <td>NET-04</td>
@@ -673,7 +673,12 @@ stock Parallels rule targeting the guest IPv4 timed out at the host loopback
 and Wi-Fi addresses. Both rules were cleaned up, and the original NAT and VM
 inventories were restored. Ingress from a separate host remains unverified.
 The native forwarding command takes a source port without a bind address.
-Automatic allocation remains open.</p>
+On <a href="https://github.com/test-kitchen/kitchen-parallels/pull/47">#47</a>, an occupied
+TCP port triggered selection of an alternate from the explicit range. The
+original listener still received a test message. After the requested port
+was released, a separate Kitchen create kept the same VM and rule. Teardown
+restored both inventories. An exhausted range is covered by a fixture.
+The candidate is pending merge.</p>
 
 <p><a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41 TCP collision</a>
 and <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45 UDP forwarding</a></p>
