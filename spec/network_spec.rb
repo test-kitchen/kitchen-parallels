@@ -34,6 +34,10 @@ describe Kitchen::Driver::Parallels do
             raise Kitchen::ActionFailed, "Unable to open new session in this virtual machine"
           end
 
+          if guest_timeouts.size == 2
+            raise Kitchen::ActionFailed, "STDERR: PrlJob_GetRetCode: Invalid argument. An invalid argument was passed."
+          end
+
           assert_static_profile_applied_once(shell_command)
           now += 23
         when "list"
@@ -51,8 +55,8 @@ describe Kitchen::Driver::Parallels do
         end
       end
 
-      assert_equal [30, 28], guest_timeouts
-      assert_equal [nil, 5], inventory_timeouts
+      assert_equal [30, 28, 26], guest_timeouts
+      assert_equal [nil, 3], inventory_timeouts
       assert_equal "10.37.129.10", state[:hostname]
     end
   end

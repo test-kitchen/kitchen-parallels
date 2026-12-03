@@ -117,7 +117,9 @@ module Kitchen
           done
         SH
         retry_delay = -> { [2, static_readiness_remaining(deadline)].min }
-        with_guest_session_retry(deadline, retry_delay: retry_delay) do
+        # Parallels can return an invalid job result while the guest session starts.
+        # Reapplying this static address is safe if the previous call took effect.
+        with_guest_session_retry(deadline, retry_delay: retry_delay, retry_invalid_job: true) do
           remaining = static_readiness_remaining(deadline)
           arguments = ["timeout", format("%.9fs", remaining), "/bin/sh", "-eu", "-c", script, "kitchen-static-ip", cidr]
           prlctl("exec", uuid, Shellwords.join(arguments), timeout: remaining)
