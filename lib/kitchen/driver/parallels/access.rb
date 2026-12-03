@@ -101,7 +101,7 @@ module Kitchen
       rescue ActionFailed => e
         unavailable = e.message.include?("Unable to open new session in this virtual machine")
         invalid_job = retry_invalid_job && e.message.lines.any? do |line|
-          line.strip.match?(/\ASTDERR: PrlJob_(?:GetRetCode|Wait): Invalid argument\. An invalid argument was passed\.\z/)
+          line.strip.match?(/\ASTDERR: PrlJob_(?:GetRetCode|GetResult|Wait): Invalid argument\. An invalid argument was passed\.\z/)
         end
         raise unless (unavailable || invalid_job) && Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
 

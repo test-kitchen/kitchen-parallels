@@ -121,8 +121,12 @@ describe Kitchen::Driver::Parallels do
             raise Kitchen::ActionFailed, "STDERR: PrlJob_Wait: Invalid argument. An invalid argument was passed."
           end
 
+          if guest_timeouts.size == 4
+            raise Kitchen::ActionFailed, "STDERR: PrlJob_GetResult: Invalid argument. An invalid argument was passed."
+          end
+
           assert_static_profile_applied_once(shell_command)
-          now += 21
+          now += 19
         when "list"
           inventory_timeouts << timeout
           vm["ip_configured"] = "fe80::24"
@@ -138,7 +142,7 @@ describe Kitchen::Driver::Parallels do
         end
       end
 
-      assert_equal [30, 28, 26, 24], guest_timeouts
+      assert_equal [30, 28, 26, 24, 22], guest_timeouts
       assert_equal [nil, 3], inventory_timeouts
       assert_equal "10.37.129.10", state[:hostname]
     end
@@ -239,8 +243,11 @@ describe Kitchen::Driver::Parallels do
 
   it "checks an occupied UDP port independently of TCP" do
     UDPSocket.open do |listener|
-      listener.bind("127.0.0.1", 0)
-      port = listener.addr[1]
+      port = TCPServer.open("127.0.0.1", 0) do |tcp|
+        candidate = tcp.addr[1]
+        listener.bind("127.0.0.1", candidate)
+        candidate
+      end
       driver = Kitchen::Driver::Parallels.new
 
       driver.send(:ensure_forward_port_available, port, "tcp")
