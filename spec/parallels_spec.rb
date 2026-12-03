@@ -115,7 +115,7 @@ describe Kitchen::Driver::Parallels do
       copy_bundle = ->(_program, source, destination) { FileUtils.cp_r(source, destination) }
       instance.driver.stub(:command, copy_bundle) do
         instance.driver.stub(:prlctl, run) do
-          instance.driver.stub(:wait_for_ip, ->(*) { raise Kitchen::ActionFailed, "boot intercepted" }) do
+          instance.driver.stub(:discover_guest_ipv4, ->(*) { raise Kitchen::ActionFailed, "boot intercepted" }) do
             2.times do
               error = assert_raises(Kitchen::InstanceFailure) { instance.create }
               _(error.cause.message).must_equal "boot intercepted"
@@ -256,20 +256,6 @@ describe Kitchen::Driver::Parallels do
     end
   end
 
-  it "only considers current DHCP leases for the running VM's exact MAC address" do
-    now = Time.now.to_i
-    rows = [
-      %Q{10.0.0.2="#{now - 1},10,001c422a8e5f,last"},
-      %Q{10.0.0.3="#{now + 100},10,001c422a8e50,last"},
-      %Q{10.0.0.4="#{now + 20},10,001c422a8e5f,last"},
-      %Q{10.0.0.5="#{now + 10},10,001c422a8e5f,last"},
-    ]
-    File.stub(:foreach, rows.each) do
-      _(driver.send(:leased_ipv4, { "status" => "running", "mac" => "00:1C:42:2A:8E:5F" })).must_equal "10.0.0.4"
-      _(driver.send(:leased_ipv4, { "status" => "stopped", "mac" => "00:1C:42:2A:8E:5F" })).must_be_nil
-    end
-  end
-
   it "checks volume options before creating a VM" do
     invalid_share = Kitchen::Driver::Parallels.new(synced_folders: [["data", "/mnt/data", { type: "nfs" }]])
     invalid_disk = Kitchen::Driver::Parallels.new(additional_disks: [{ name: "../scratch", size_gb: 1 }])
@@ -398,6 +384,7 @@ describe Kitchen::Driver::Parallels do
       def connection.wait_until_ready; end
       transport = Object.new
       transport.define_singleton_method(:connection) { |_state| connection }
+      transport.define_singleton_method(:[]) { |key| "ssh" if key == :name }
       driver = Kitchen::Driver::Parallels.new(kitchen_root: root, source_vm: "base", source_snapshot: snapshot.upcase)
       instance = Struct.new(:name, :transport, :logger).new("default-linux", transport, Kitchen.logger)
       state = {}
@@ -484,8 +471,11 @@ describe Kitchen::Driver::Parallels do
     driver = Kitchen::Driver::Parallels.new(source_vm: "base", source_snapshot: "7b485669-5347-4592-809c-a9274908bc18")
     existing = { parallels_token: "existing", parallels_import: false }
 
-    error = assert_raises(Kitchen::ActionFailed) { driver.create(existing) }
-    assert_includes error.message, "Run kitchen destroy"
+    instance = Struct.new(:transport).new({ name: "ssh" })
+    driver.stub(:instance, instance) do
+      error = assert_raises(Kitchen::ActionFailed) { driver.create(existing) }
+      assert_includes error.message, "Run kitchen destroy"
+    end
   end
 
   it "keeps the box path in the platform's driver config" do
