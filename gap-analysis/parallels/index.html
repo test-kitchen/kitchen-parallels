@@ -141,7 +141,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-03</td>
       <td>Partial</td>
-      <td>Main has live Shared TCP forwarding and cleanup. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41</a> rejected an occupied TCP socket on Kitchen 4.3.0. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45</a> rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. A live UDP probe to the host loopback timed out with the guest responder running. The native CLI takes a source port without a bind address. Automatic allocation remains open.</td>
+      <td>Main has live Shared TCP forwarding and cleanup. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41</a> rejected an occupied TCP socket on Kitchen 4.3.0. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45</a> rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. The guest replied directly, but both Kitchen VM-ID and native guest-IPv4 rules timed out when this Mac sent to its loopback or Wi-Fi address. The native CLI takes a source port without a bind address. Automatic allocation remains open.</td>
     </tr>
     <tr>
       <td>NET-04</td>
@@ -667,9 +667,12 @@ on retry. Teardown removes the owned rule and preserves foreign entries.</p>
 occupied TCP and UDP sockets. The UDP run then installed one rule, retried
 with the same VM and rule, and restored the original VM and NAT inventories
 on teardown. The guest needed a guest-to-host ping to reach SSH in that run.
-A host-loopback UDP probe timed out after SSH confirmed the guest responder
-was listening. Delivery via another host address remains unverified. The Parallels
-native forwarding command takes a source port without a bind address.
+A controlled follow-up got the expected payload reply directly from the
+guest. From the Parallels host, both the Kitchen VM-ID rule and a temporary
+stock Parallels rule targeting the guest IPv4 timed out at the host loopback
+and Wi-Fi addresses. Both rules were cleaned up, and the original NAT and VM
+inventories were restored. Ingress from a separate host remains unverified.
+The native forwarding command takes a source port without a bind address.
 Automatic allocation remains open.</p>
 
 <p><a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41 TCP collision</a>
