@@ -42,12 +42,9 @@ module Kitchen
           raise ActionFailed, "driver.bridge_interface requires bridged networking and a host interface name such as en0"
         end
 
-        networks = JSON.parse(command("prlsrvctl", "net", "list", "--json"))
-        return if networks.any? { |entry| entry["Type"] == "bridged" && entry["Bound To"] == bridge }
+        return if network_inventory.any? { |entry| entry["Type"] == "bridged" && entry["Bound To"] == bridge }
 
         raise ActionFailed, "Parallels does not list #{bridge} as a bridged host interface"
-      rescue JSON::ParserError => e
-        raise ActionFailed, "Cannot read Parallels bridged host interfaces: #{e.message}"
       end
 
       def configure_network(uuid, network)
@@ -123,7 +120,7 @@ module Kitchen
         }]
       end
 
-      def shared_tcp_rules
+      def network_inventory
         networks = read_json(command("prlsrvctl", "net", "list", "--json"), "prlsrvctl net list")
         valid = networks.is_a?(Array) && networks.all? do |network|
           network.is_a?(Hash) && network["Network ID"].is_a?(String) && network["Type"].is_a?(String)
@@ -132,7 +129,11 @@ module Kitchen
           raise ActionFailed, "Invalid network inventory from prlsrvctl net list"
         end
 
-        shared = networks.find { |network| network["Network ID"] == "Shared" && network["Type"] == "shared" }
+        networks
+      end
+
+      def shared_tcp_rules
+        shared = network_inventory.find { |network| network["Network ID"] == "Shared" && network["Type"] == "shared" }
         return unless shared
 
         nat = shared.fetch("NAT server", {})

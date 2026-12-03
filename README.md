@@ -322,7 +322,7 @@ no mode is supplied. The rule can expose the guest service to systems that
 can reach the host port. Kitchen continues to use the guest IP for SSH.
 Kitchen rejects a host port already occupied by an IPv4 TCP listener and
 removes its own forward during destroy. UDP, multiple forwards, IPv6 static
-addresses, and bridge interface selection are outside these options. Destroy
+addresses, and configurable bind addresses are outside these options. Destroy
 and recreate an instance when changing its network configuration.
 
 ## Package a stopped instance

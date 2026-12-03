@@ -21,12 +21,28 @@ describe Kitchen::Driver::Parallels do
     driver = Kitchen::Driver::Parallels.new(box: "fixture.box", network_mode: "bridged",
       bridge_interface: "en9", insert_key: false)
     inventory = Minitest::Mock.new
-    inventory.expect(:call, '[{"Type":"bridged","Bound To":"en0"}]', ["prlsrvctl", "net", "list", "--json"])
+    inventory.expect(:call, '[{"Network ID":"Wi-Fi (en0)","Type":"bridged","Bound To":"en0"}]', ["prlsrvctl", "net", "list", "--json"])
     state = {}
 
     driver.stub(:command, inventory) do
       error = assert_raises(Kitchen::ActionFailed) { driver.create(state) }
       assert_match(/does not list en9/, error.message)
+    end
+
+    assert_empty state
+    inventory.verify
+  end
+
+  it "rejects a malformed provider network inventory before saving bridge state" do
+    driver = Kitchen::Driver::Parallels.new(box: "fixture.box", network_mode: "bridged",
+      bridge_interface: "en0", insert_key: false)
+    inventory = Minitest::Mock.new
+    inventory.expect(:call, "[null]", ["prlsrvctl", "net", "list", "--json"])
+    state = {}
+
+    driver.stub(:command, inventory) do
+      error = assert_raises(Kitchen::ActionFailed) { driver.create(state) }
+      assert_match(/Invalid network inventory/, error.message)
     end
 
     assert_empty state
