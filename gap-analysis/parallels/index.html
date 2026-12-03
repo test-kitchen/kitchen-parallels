@@ -161,7 +161,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-07</td>
       <td>Generated keys, SSH agent and command proxy verified</td>
-      <td>Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. An isolated Linux client authenticated directly with its disposable agent and failed with the same agent emptied. Its client used the released core tag and the Parallels main driver.</td>
+      <td>Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. An isolated Linux client authenticated directly with its disposable agent and failed with the same agent emptied. Agent forwarding was absent by default and exposed the expected fingerprint when enabled. Password, HTTP CONNECT, and SSH gateway cases remain unverified for Parallels.</td>
     </tr>
     <tr>
       <td>NET-08</td>
@@ -767,7 +767,11 @@ at <code class="highlighter-rouge">40245f5ebaae66d5ff7f55840435c2e85b174c44</cod
 prepared with the networking stack. The isolated client used the saved
 guest address directly and supplied no key file or password to Kitchen.
 A command succeeded with the disposable key loaded into its agent.
-Removing that key from the same agent caused an authentication failure.
+By default, the guest saw no forwarded agent socket. With
+<code class="highlighter-rouge">forward_agent: true</code>, the socket was present and <code class="highlighter-rouge">ssh-add -l</code> in the guest
+reported the expected key fingerprint. Removing that key from the same agent
+caused an authentication failure. Password, authenticated HTTP CONNECT,
+and SSH gateway cases remain unverified for the Parallels setup.
 The guest, client and temporary private key were removed. The VM and NAT
 inventories returned to their original state.</p>
 
