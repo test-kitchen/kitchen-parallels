@@ -44,6 +44,7 @@ module Kitchen
       default_config :additional_disks, []
 
       default_config :network_mode
+      default_config :bridge_interface
       default_config :static_ip
       default_config :port_forward
 

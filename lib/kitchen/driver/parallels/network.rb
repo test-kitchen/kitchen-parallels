@@ -11,7 +11,7 @@ module Kitchen
       private
 
       def network_configuration
-        mode, static_ip, forward = config.values_at(:network_mode, :static_ip, :port_forward)
+        mode, static_ip, forward, bridge = config.values_at(:network_mode, :static_ip, :port_forward, :bridge_interface)
         mode = "shared" if mode.nil? && !forward.nil?
         if !mode.nil? && !%w{shared host-only bridged}.include?(mode)
           raise ActionFailed, "driver.network_mode must be shared, host-only or bridged"
@@ -33,13 +33,26 @@ module Kitchen
           end
         end
 
-        { mode: mode, static_ip: static_ip, forward: forward }.compact
+        validate_bridge_interface(mode, bridge) unless bridge.nil?
+        { mode: mode, static_ip: static_ip, forward: forward, bridge_interface: bridge }.compact
+      end
+
+      def validate_bridge_interface(mode, bridge)
+        unless mode == "bridged" && bridge.is_a?(String) && bridge.match?(/\A[a-zA-Z][a-zA-Z0-9]*[0-9]\z/)
+          raise ActionFailed, "driver.bridge_interface requires bridged networking and a host interface name such as en0"
+        end
+
+        return if network_inventory.any? { |entry| entry["Type"] == "bridged" && entry["Bound To"] == bridge }
+
+        raise ActionFailed, "Parallels does not list #{bridge} as a bridged host interface"
       end
 
       def configure_network(uuid, network)
         return unless network[:mode]
 
-        prlctl("set", uuid, "--device-set", "net0", "--type", network.fetch(:mode))
+        arguments = ["--type", network.fetch(:mode)]
+        arguments.push("--iface", network.fetch(:bridge_interface)) if network[:bridge_interface]
+        prlctl("set", uuid, "--device-set", "net0", *arguments)
         return unless network[:static_ip]
 
         prlctl("set", uuid, "--device-set", "net0", "--configure", "yes", "--dhcp", "no")
@@ -107,7 +120,7 @@ module Kitchen
         }]
       end
 
-      def shared_tcp_rules
+      def network_inventory
         networks = read_json(command("prlsrvctl", "net", "list", "--json"), "prlsrvctl net list")
         valid = networks.is_a?(Array) && networks.all? do |network|
           network.is_a?(Hash) && network["Network ID"].is_a?(String) && network["Type"].is_a?(String)
@@ -116,7 +129,11 @@ module Kitchen
           raise ActionFailed, "Invalid network inventory from prlsrvctl net list"
         end
 
-        shared = networks.find { |network| network["Network ID"] == "Shared" && network["Type"] == "shared" }
+        networks
+      end
+
+      def shared_tcp_rules
+        shared = network_inventory.find { |network| network["Network ID"] == "Shared" && network["Type"] == "shared" }
         return unless shared
 
         nat = shared.fetch("NAT server", {})

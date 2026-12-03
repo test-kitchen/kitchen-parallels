@@ -295,6 +295,10 @@ VMs), or `bridged` (the default host bridge). Explicit settings apply to the
 image's first network adapter, `net0`. Use an image with one network adapter.
 Bridged mode exposes the guest to the LAN as soon as it boots. Use an image
 with secure SSH credentials already installed and set `insert_key: false`.
+Set `driver.bridge_interface` (for example, `en0`) to select a host interface
+listed as bridged by `prlsrvctl net list --json`. With no interface set,
+Parallels picks the default bridge. Kitchen connects to the guest's IPv4
+address and saves it as the instance hostname.
 
 For a static address, set `driver.static_ip` to an unused IPv4 address with a
 CIDR prefix on the selected network. Start with a DHCP-configured image.
@@ -318,7 +322,7 @@ no mode is supplied. The rule can expose the guest service to systems that
 can reach the host port. Kitchen continues to use the guest IP for SSH.
 Kitchen rejects a host port already occupied by an IPv4 TCP listener and
 removes its own forward during destroy. UDP, multiple forwards, IPv6 static
-addresses, and bridge interface selection are outside these options. Destroy
+addresses, and configurable bind addresses are outside these options. Destroy
 and recreate an instance when changing its network configuration.
 
 ## Package a stopped instance
