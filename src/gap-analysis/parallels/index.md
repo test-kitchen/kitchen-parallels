@@ -34,7 +34,7 @@ identify their own checkout and Kitchen version.
 | NET-01 | Verified for direct Linux SSH on main | Kitchen used the saved direct IPv4 endpoint and configured user and supplied key. PTY login and noninteractive execution worked on 4.3.0. |
 | NET-02 | N/A for the current Kitchen transport | The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests. |
 | NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. The guest replied directly, but both Kitchen VM-ID and native guest-IPv4 rules timed out when this Mac sent to its loopback or Wi-Fi address. The native CLI takes a source port without a bind address. Automatic allocation remains open. |
-| NET-04 | Partial | Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, [#42](https://github.com/test-kitchen/kitchen-parallels/pull/42) completed a disposable static host-only create and SSH without a diagnostic ping. [#46](https://github.com/test-kitchen/kitchen-parallels/pull/46) covers a second observed Guest Tools error within the static setup deadline. Automatic SSH readiness after rebuild and the remaining private-network cases are open. |
+| NET-04 | Partial | Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, [#42](https://github.com/test-kitchen/kitchen-parallels/pull/42) completed a disposable static host-only create and SSH without a diagnostic ping. [#46](https://github.com/test-kitchen/kitchen-parallels/pull/46) covers a second observed Guest Tools error within the static setup deadline. A separate main run timed out before host-only DHCP supplied an IPv4 address. Automatic SSH readiness after rebuild and named private networks remain open. |
 | NET-05 | Verified on #44, pending merge | On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration. |
 | NET-06 | Verified for two adapters inherited from a box on main | Two concurrent imports had four distinct MACs, each matching the live guest interface. Kitchen SSH and the default route used the Shared adapter. Both guests reached each other through the separate Host-Only adapter. The fixture needed temporary management addressing and a guest boot intervention because DHCP was unavailable. Kitchen destroyed both guests and restored provider inventory. |
 | NET-07 | Generated keys and SSH proxy command verified on main | Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. Agent-only authentication remains open. The workstation SSH configuration selected its configured IdentityAgent over the disposable agent environment in the initial probe. |
@@ -393,6 +393,17 @@ Automatic allocation remains open.
 
 [#41 TCP collision](https://github.com/test-kitchen/kitchen-parallels/pull/41)
 and [#45 UDP forwarding](https://github.com/test-kitchen/kitchen-parallels/pull/45)
+
+## NET-04 host-only DHCP
+
+Released Test Kitchen 4.3.0 on main
+`40245f5ebaae66d5ff7f55840435c2e85b174c44` created a disposable
+Linux VM in the default Host-Only network with no static address. Parallels
+reported a configured IPv4 DHCP server and the guest reported carrier, but
+the interface had no global IPv4 during the observation. Kitchen exhausted
+the 65-second IPv4 deadline. A final guest-tools query failed, and teardown
+restored both the VM and NAT inventories. The available evidence does not
+identify where DHCP negotiation stopped.
 
 ## NET-05 explicit bridge
 
