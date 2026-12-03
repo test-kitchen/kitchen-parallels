@@ -420,6 +420,15 @@ helper as permitted, and no host firewall settings were changed.
 Teardown restored the initial VM and NAT inventories. An independent
 physical machine has still not been used.
 
+A stock Parallels Desktop 27.1.0 run installed TCP and UDP rules for the
+same host port, both targeting a disposable Linux guest. Direct TCP and
+UDP echo succeeded. After both rules appeared in Parallels inventory,
+macOS `netstat` showed no socket for the source port. TCP connections to
+loopback and the Mac's Shared adapter were refused. UDP to those
+addresses timed out. This reproduces the local forwarding problem without
+Kitchen. The test removed both rules and restored the original VM and
+NAT inventories.
+
 ## NET-04 host-only DHCP
 
 Released Test Kitchen 4.3.0 on main
