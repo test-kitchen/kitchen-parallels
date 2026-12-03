@@ -166,7 +166,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-08</td>
       <td>Partial</td>
-      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. RDP started, but an authentication-only client timed out. WinRM HTTPS certificate authentication has fixture coverage only.</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication has fixture coverage only.</td>
     </tr>
     <tr>
       <td>NET-09</td>
@@ -828,7 +828,14 @@ An earlier Host-Only attempt timed out before SSH authenticated.</p>
 
 <p>The disposable guest’s Remote Desktop service started, but the isolated
 FreeRDP authentication-only client timed out. No authenticated RDP
-session was verified in this run. All disposable guests and the leftover
+session was verified in this run. A follow-up queried the Windows
+registry and found <code class="highlighter-rouge">EditionID=CoreSingleLanguage</code> (Windows Home Single
+Language). Microsoft documents that an RDP host needs a supported edition
+such as Windows Pro. A disposable RDP-capable Windows guest is required
+for the positive test.
+<a href="https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/how-to-use-remote-desktop">Microsoft Remote Desktop prerequisites</a></p>
+
+<p>All disposable guests and the leftover
 timed-out test container were removed. WinRM HTTPS certificate verification
 remains open.</p>
 
