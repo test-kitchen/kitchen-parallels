@@ -243,11 +243,18 @@ describe Kitchen::Driver::Parallels do
 
   it "checks an occupied UDP port independently of TCP" do
     UDPSocket.open do |listener|
-      port = TCPServer.open("127.0.0.1", 0) do |tcp|
-        candidate = tcp.addr[1]
-        listener.bind("127.0.0.1", candidate)
-        candidate
+      port = nil
+      10.times do
+        TCPServer.open("127.0.0.1", 0) do |tcp|
+          candidate = tcp.addr[1]
+          listener.bind("127.0.0.1", candidate)
+          port = candidate
+        end
+        break
+      rescue Errno::EADDRINUSE
+        next
       end
+      assert port, "could not reserve a test port for both protocols"
       driver = Kitchen::Driver::Parallels.new
 
       driver.send(:ensure_forward_port_available, port, "tcp")
