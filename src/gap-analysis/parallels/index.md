@@ -456,6 +456,13 @@ leaves open whether the requests reached the host DHCP service.
 The test deleted the disposable VM, removed its temporary files and
 confirmed the original provider VM and network inventories.
 
+The original cached Ubuntu 24.04 ARM64 Parallels box also reproduced
+the failure before repackaging. Stock Parallels sent the guest through
+the same Host-Only and Shared comparison, with a fresh automatic MAC
+for each mode. Each capture recorded four DHCP Discovers and no Offer.
+Neither mode obtained a global IPv4 address. Cleanup again restored
+the original provider VM and network inventories.
+
 ## NET-04 named private network
 
 On stack head `1fc3de368b4dec029f6a4d3d3f793cf2d4219f52`, released Test
