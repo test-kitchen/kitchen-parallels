@@ -82,8 +82,12 @@ describe Kitchen::Driver::Parallels do
             raise Kitchen::ActionFailed, "STDERR: PrlJob_GetRetCode: Invalid argument. An invalid argument was passed."
           end
 
+          if guest_timeouts.size == 3
+            raise Kitchen::ActionFailed, "STDERR: PrlJob_Wait: Invalid argument. An invalid argument was passed."
+          end
+
           assert_static_profile_applied_once(shell_command)
-          now += 23
+          now += 21
         when "list"
           inventory_timeouts << timeout
           vm["ip_configured"] = "fe80::24"
@@ -99,7 +103,7 @@ describe Kitchen::Driver::Parallels do
         end
       end
 
-      assert_equal [30, 28, 26], guest_timeouts
+      assert_equal [30, 28, 26, 24], guest_timeouts
       assert_equal [nil, 3], inventory_timeouts
       assert_equal "10.37.129.10", state[:hostname]
     end
