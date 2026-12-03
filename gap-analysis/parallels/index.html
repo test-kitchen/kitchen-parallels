@@ -166,7 +166,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-08</td>
       <td>Partial</td>
-      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication passed with <a href="https://github.com/test-kitchen/test-kitchen/pull/2176">core PR #2176</a>. Released Kitchen 4.3.0 and positive RDP verification remain open.</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication passed with <a href="https://github.com/test-kitchen/test-kitchen/pull/2176">core PR #2176</a>. The macOS RDP handoff passed with a saved-state fixture on Kitchen 4.3.0. Released WinRM CA support and a live RDP session remain open.</td>
     </tr>
     <tr>
       <td>NET-09</td>
@@ -850,7 +850,12 @@ session was verified in this run. A follow-up queried the Windows
 registry and found <code class="highlighter-rouge">EditionID=CoreSingleLanguage</code> (Windows Home Single
 Language). Microsoft documents that an RDP host needs a supported edition
 such as Windows Pro. A disposable RDP-capable Windows guest is required
-for the positive test.
+for the positive test. Separately, <code class="highlighter-rouge">kitchen login smoke-windows</code> on
+Parallels main and Kitchen 4.3.0 used a saved-state fixture, and a
+test stub captured the macOS <code class="highlighter-rouge">open</code> handoff. The generated RDP file
+used the configured loopback address and RDP port, included the
+username, prompted for credentials and contained no password. This
+check exercised the CLI handoff without opening an RDP client.
 <a href="https://support.microsoft.com/en-gb/windows/experience/connectivity-networking/how-to-use-remote-desktop">Microsoft Remote Desktop prerequisites</a></p>
 
 <p>All disposable guests and the leftover
