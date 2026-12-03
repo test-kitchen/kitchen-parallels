@@ -6,6 +6,16 @@ end
 
 gemspec development_group: :test
 
+group :test do
+  # Minitest 6 split out minitest/mock and requires Ruby 3.2.
+  if Gem.ruby_version >= Gem::Version.new("3.2")
+    gem "minitest", "~> 6.0"
+    gem "minitest-mock", "~> 5.27"
+  else
+    gem "minitest", "~> 5.0"
+  end
+end
+
 gem "rake"
 
 group :cookstyle do
