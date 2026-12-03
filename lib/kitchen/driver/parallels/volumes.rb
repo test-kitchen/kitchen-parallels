@@ -73,18 +73,18 @@ module Kitchen
         entry
       end
 
-      def configure_hardware(uuid, volumes, imported:)
+      def configure_hardware(uuid, volumes, imported:, first_boot:)
         return if !imported && volumes[:folders].empty? && volumes[:disks].empty?
 
         info = read_json(prlctl("list", uuid, "--info", "--json"), "prlctl list --info").first
-        refresh_shared_macs(uuid, info.fetch("Hardware", {})) if imported
+        refresh_imported_macs(uuid, info.fetch("Hardware", {})) if imported && first_boot
         add_shared_folders(uuid, volumes[:folders], info)
         add_disks(uuid, volumes[:disks], info)
       end
 
-      def refresh_shared_macs(uuid, hardware)
-        hardware.each do |name, device|
-          next unless /\Anet\d+\z/.match?(name) && device["type"] == "shared"
+      def refresh_imported_macs(uuid, hardware)
+        hardware.each_key do |name|
+          next unless /\Anet\d+\z/.match?(name)
 
           prlctl("set", uuid, "--device-set", name, "--mac", "auto")
         end
