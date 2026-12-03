@@ -68,6 +68,38 @@ describe Kitchen::Driver::Parallels do
     end
   end
 
+  it "validates an inherited box URL template without downloading the archive" do
+    skip "Requires Test Kitchen with box URL support" unless Kitchen::Box::Source.private_method_defined?(:validate_remote_box_source)
+
+    Dir.mktmpdir do |root|
+      path = File.join(root, "kitchen.yml")
+      File.write(path, YAML.dump({
+        "driver" => {
+          "name" => "parallels",
+          "box_server" => "http://127.0.0.1:1",
+          "box_namespace" => "bento",
+          "box_url_template" => "%{server}/%{namespace}/%{platform}/%{version}/%{provider}/%{arch}.box",
+        },
+        "platforms" => [{ "name" => "ubuntu-24.04", "driver" => { "box_version" => "202510.26.0" } }],
+        "suites" => [{ "name" => "default" }],
+      }))
+      loader = Kitchen::Loader::YAML.new(project_config: path, process_local: false, process_global: false)
+      configured = Kitchen::Config.new(loader: loader, kitchen_root: root, log_level: :error).instances.first.driver
+
+      configured.stub(:command, "[]") do
+        _(configured.doctor({})).must_equal false
+      end
+    end
+  end
+
+  it "rejects a remote box and source VM together before calling Parallels" do
+    configured = Kitchen::Driver::Parallels.new(source_vm: "source", box_url: "https://boxes.example.org/ubuntu.box")
+    configured.stub(:command, ->(*) { flunk "unexpected provider call" }) do
+      error = assert_raises(Kitchen::ActionFailed) { configured.create({}) }
+      assert_match(/driver.source_vm or a box source/, error.message)
+    end
+  end
+
   it "applies configured CPU and memory to the cloned VM before boot" do
     commands = intercept_vm_create(cpus: 3, memory: 2048)
 
@@ -243,6 +275,9 @@ describe Kitchen::Driver::Parallels do
   it "bootstraps keys by default for box archives and preserves existing PVM credentials" do
     _(Kitchen::Driver::Parallels.new(box: "bento.box")[:insert_key]).must_equal true
     _(Kitchen::Driver::Parallels.new(box: "custom.pvm")[:insert_key]).must_equal false
+    _(Kitchen::Driver::Parallels.new(box_url: "https://boxes.example.org/archive")[:insert_key]).must_equal true
+    _(Kitchen::Driver::Parallels.new(box_url_template: "%{server}/%{platform}.box")[:insert_key]).must_equal true
+    _(Kitchen::Driver::Parallels.new(box: "custom.pvm", box_url_template: "%{platform}.box")[:insert_key]).must_equal false
     _(Kitchen::Driver::Parallels.new(box: "bento.box", insert_key: false)[:insert_key]).must_equal false
   end
 

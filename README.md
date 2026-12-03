@@ -460,6 +460,27 @@ catalog support. Use `kitchen box doctor --checksum` to download and verify
 remote entries. Filter by name, version, provider and architecture to check
 a specific archive.
 
+## Download a box from a URL
+
+With a Test Kitchen release that supports box URLs, set a direct
+`driver.box_url` on the platform or share a URL template across platforms:
+
+```yaml
+driver:
+  name: parallels
+  box_server: https://vagrantcloud.com
+  box_namespace: bento
+  box_url_template: "%{server}/%{namespace}/boxes/%{platform}/versions/%{version}/providers/%{provider}/%{arch}/vagrant.box"
+platforms:
+  - name: ubuntu-24.04
+    driver:
+      box_version: "202510.26.0"
+```
+
+A platform's direct URL overrides the template. To verify the Parallels
+archive against a known digest, set the platform's `driver.box_sha256`.
+The URL must identify a Parallels archive for the host architecture.
+
 ## Vagrant compatibility
 
 The driver covers local boxes, Linux SSH bootstrap, native shared folders and
