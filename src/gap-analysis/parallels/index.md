@@ -524,6 +524,12 @@ secondary address. After flushing that one entry, peer traffic
 resumed. Removing the other peer preserved cross-network isolation.
 Teardown restored the original inventories.
 
+A separate two-guest test on the same main commit primed the surviving
+guest's neighbour cache for the Kitchen-managed static address. After
+rebuild at that address, Kitchen SSH worked, the survivor reached the
+rebuilt guest without intervention, and its neighbour entry showed the
+new MAC. Teardown restored the original inventories.
+
 ## NET-05 explicit bridge
 
 On `03198fa561406f3cd1dd9831b50e4c1eafd20ac4`, released Test Kitchen
