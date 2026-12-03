@@ -146,7 +146,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-04</td>
       <td>Partial</td>
-      <td>Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, <a href="https://github.com/test-kitchen/kitchen-parallels/pull/42">#42</a> completed a disposable static host-only create and SSH without a diagnostic ping. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/46">#46</a> covers a second observed Guest Tools error within the static setup deadline. A separate main run timed out before host-only DHCP supplied an IPv4 address. Two static guests passed SSH and peer traffic on one named private network on <a href="https://github.com/test-kitchen/kitchen-parallels/pull/48">#48</a> plus <a href="https://github.com/test-kitchen/kitchen-parallels/pull/49">#49</a>. Guests on the default and named networks could reach their own host adapter but could not reach each other. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/50">#50</a> completed a static rebuild with working SSH and no manual intervention. DHCP timed out on both the default and the named Host-Only network.</td>
+      <td>Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, <a href="https://github.com/test-kitchen/kitchen-parallels/pull/42">#42</a> completed a disposable static host-only create and SSH without a diagnostic ping. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/46">#46</a> covers a second observed Guest Tools error within the static setup deadline. A separate main run timed out before host-only DHCP supplied an IPv4 address. Two static guests passed SSH and peer traffic on one named private network on <a href="https://github.com/test-kitchen/kitchen-parallels/pull/48">#48</a> plus <a href="https://github.com/test-kitchen/kitchen-parallels/pull/49">#49</a>. Guests on the default and named networks could reach their own host adapter but could not reach each other. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/50">#50</a> completed a static rebuild with working SSH and no manual intervention. DHCP timed out on both the default and the named Host-Only network. A stock Parallels control also saw no Offers in Host-Only or Shared mode.</td>
     </tr>
     <tr>
       <td>NET-05</td>
@@ -166,7 +166,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-08</td>
       <td>Partial</td>
-      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication has fixture coverage only. WinRM HTTPS certificate authentication passed with <a href="https://github.com/test-kitchen/test-kitchen/pull/2176">core draft #2176</a>. Released Kitchen 4.3.0 and positive RDP verification remain open.</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication passed with <a href="https://github.com/test-kitchen/test-kitchen/pull/2176">core PR #2176</a>. Released Kitchen 4.3.0 and positive RDP verification remain open.</td>
     </tr>
     <tr>
       <td>NET-09</td>
@@ -729,6 +729,17 @@ was confirmed in its generated networkd configuration, but Kitchen still
 timed out without IPv4. Teardown restored the original inventories and
 preserved the named network configuration.</p>
 
+<p>A stock Parallels Desktop 27.1.0 control booted the same disposable
+Ubuntu 24.04 ARM64 VM first on default Host-Only and then on Shared,
+using a fresh automatic MAC and DHCP in each mode. Both networks reported
+configured DHCPv4 servers. The 25-second guest captures after a renew
+counted three Discovers in Host-Only and four in Shared, with no Offers
+and no global guest IPv4 in either mode. The control used <code class="highlighter-rouge">prlctl</code> and
+guest tools directly. This reproduces the failure without Kitchen and
+leaves open whether the requests reached the host DHCP service.
+The test deleted the disposable VM, removed its temporary files and
+confirmed the original provider VM and network inventories.</p>
+
 <h2 id="net-04-named-private-network">NET-04 named private network</h2>
 
 <p>On stack head <code class="highlighter-rouge">1fc3de368b4dec029f6a4d3d3f793cf2d4219f52</code>, released Test
@@ -854,7 +865,7 @@ and an authenticated PowerShell command via <code class="highlighter-rouge">kitc
 verification enabled and the temporary CA set through <code class="highlighter-rouge">ca_trust_path</code>.
 The run used Ruby 4.0.9 and Test Kitchen core candidate
 <code class="highlighter-rouge">05dcaaa0408bab4943641946cdc48976dea33547</code>
-(<a href="https://github.com/test-kitchen/test-kitchen/pull/2176">draft #2176</a>).
+(<a href="https://github.com/test-kitchen/test-kitchen/pull/2176">core PR #2176</a>).
 The test removed the disposable VM and restored the original provider
 inventory. The released Kitchen path still needs the core change.</p>
 
