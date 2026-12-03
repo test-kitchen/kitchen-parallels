@@ -536,18 +536,21 @@ describe Kitchen::Driver::Parallels do
           echo '  Network File: /run/systemd/network/10-netplan-uplink.network'
         }
         netplan() { echo "$*"; }
-        ping() {
-          echo "$*" > probe
-          command sleep 2
-          echo complete > probe-finished
-          return 1
-        }
         ip() {
           [ "$elapsed" -ge 4 ] || return 1
           echo '2: eth0 inet 10.37.129.10/24 scope global eth0'
         }
       SH
-      output, errors, status = Open3.capture3(shell, flags, command_flag, commands + script.sub("/sys/class/net", root), name, cidr, host, chdir: root)
+      ping = File.join(root, "ping")
+      File.write(ping, <<~SH)
+        #!/bin/sh
+        echo "$*" > probe
+        sleep 2
+        echo complete > probe-finished
+      SH
+      File.chmod(0o700, ping)
+      env = { "PATH" => "#{root}:#{ENV.fetch("PATH")}" }
+      output, errors, status = Open3.capture3(env, shell, flags, command_flag, commands + script.sub("/sys/class/net", root), name, cidr, host, chdir: root)
       assert status.success?, errors
       assert_equal [
         "set --origin-hint 99-kitchen-static ethernets.uplink={dhcp4: false, addresses: [10.37.129.10/24]}",
