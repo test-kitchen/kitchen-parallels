@@ -160,8 +160,8 @@ identify their own checkout and Kitchen version.</p>
     </tr>
     <tr>
       <td>NET-07</td>
-      <td>Generated keys and SSH proxy command verified on main</td>
-      <td>Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. Agent-only authentication remains open. The workstation SSH configuration selected its configured IdentityAgent over the disposable agent environment in the initial probe.</td>
+      <td>Generated keys, SSH agent and command proxy verified</td>
+      <td>Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. An isolated Linux client authenticated directly with its disposable agent and failed with the same agent emptied. Its client used the released core tag and the Parallels main driver.</td>
     </tr>
     <tr>
       <td>NET-08</td>
@@ -758,8 +758,18 @@ under NET-04.</p>
 
 <p>On the first import, Kitchen executed a command through its configured
 <code class="highlighter-rouge">ssh_proxy_command</code> using an explicit fixture key. The proxy saw the
-saved guest IPv4 and port 22. Agent-only authentication is unverified.
+saved guest IPv4 and port 22.
 Kitchen destroyed both guests and restored the initial VM and NAT inventories.</p>
+
+<p>A separate Linux client used the 4.3.0 release tag
+<code class="highlighter-rouge">488e469a503aae15ec94ad674c50a24a4a5c7c22</code> with the Parallels main driver
+at <code class="highlighter-rouge">40245f5ebaae66d5ff7f55840435c2e85b174c44</code>. The disposable guest was
+prepared with the networking stack. The isolated client used the saved
+guest address directly and supplied no key file or password to Kitchen.
+A command succeeded with the disposable key loaded into its agent.
+Removing that key from the same agent caused an authentication failure.
+The guest, client and temporary private key were removed. The VM and NAT
+inventories returned to their original state.</p>
 
 <h2 id="linked-clones-on-23">Linked clones on #23</h2>
 
