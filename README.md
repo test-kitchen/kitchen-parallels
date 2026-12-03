@@ -300,6 +300,11 @@ listed as bridged by `prlsrvctl net list --json`. With no interface set,
 Parallels picks the default bridge. Kitchen connects to the guest's IPv4
 address and saves it as the instance hostname.
 
+With host-only networking, set `driver.host_only_network` to select an
+existing Parallels host-only network by name. Use the network ID from
+`prlsrvctl net list --json`. Leave it unset to use the default Host-Only
+network. Kitchen does not create or alter the named network.
+
 For a static address, set `driver.static_ip` to an unused IPv4 address with a
 CIDR prefix on the selected network. Start with a DHCP-configured image.
 Static addressing requires Parallels Tools and guest support for applying its

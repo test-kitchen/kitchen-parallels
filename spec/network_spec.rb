@@ -61,6 +61,41 @@ describe Kitchen::Driver::Parallels do
     provider.verify
   end
 
+  it "rejects a name that does not identify an existing host-only network before provisioning" do
+    driver = Kitchen::Driver::Parallels.new(box: "fixture.box", network_mode: "host-only",
+      host_only_network: "Private lab")
+    inventory = Minitest::Mock.new
+    inventory.expect(:call, '[{"Network ID":"Private lab","Type":"bridged"}]', ["prlsrvctl", "net", "list", "--json"])
+    state = {}
+
+    driver.stub(:command, inventory) do
+      error = assert_raises(Kitchen::ActionFailed) { driver.create(state) }
+      assert_match(/does not list Private lab as a host-only network/, error.message)
+    end
+
+    assert_empty state
+    inventory.verify
+  end
+
+  it "preserves a named private network in the config and selects it on the first adapter" do
+    driver = Kitchen::Driver::Parallels.new(network_mode: "host-only", host_only_network: "Private lab")
+    inventory = Minitest::Mock.new
+    inventory.expect(:call, '[{"Network ID":"Private lab","Type":"host-only"}]', ["prlsrvctl", "net", "list", "--json"])
+    provider = Minitest::Mock.new
+    provider.expect(:call, "", ["set", "vm", "--device-set", "net0", "--type", "host-only", "--iface", "Private lab"])
+
+    driver.stub(:command, inventory) do
+      driver.stub(:prlctl, provider) do
+        network = driver.send(:network_configuration)
+        assert_equal({ mode: "host-only", host_only_network: "Private lab" }, network)
+        driver.send(:configure_network, "vm", network)
+      end
+    end
+
+    inventory.verify
+    provider.verify
+  end
+
   it "shares the IPv4 deadline between guest setup and polling and applies Netplan once" do
     cidr = "10.37.129.10/24"
     with_network_driver({ mode: "host-only", static_ip: cidr }, network_mode: "host-only", static_ip: cidr, ip_timeout: 30) do |driver, state, vm|

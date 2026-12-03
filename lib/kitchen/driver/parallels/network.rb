@@ -34,8 +34,10 @@ module Kitchen
           forward = normalize_port_forward(forward)
         end
 
+        private_network = config[:host_only_network]
         validate_bridge_interface(mode, bridge) unless bridge.nil?
-        { mode: mode, static_ip: static_ip, forward: forward, bridge_interface: bridge }.compact
+        validate_host_only_network(mode, private_network) unless private_network.nil?
+        { mode: mode, static_ip: static_ip, forward: forward, bridge_interface: bridge, host_only_network: private_network }.compact
       end
 
       def normalize_port_forward(forward)
@@ -75,11 +77,22 @@ module Kitchen
         raise ActionFailed, "Parallels does not list #{bridge} as a bridged host interface"
       end
 
+      def validate_host_only_network(mode, name)
+        unless mode == "host-only" && name.is_a?(String) && !name.strip.empty? && !name.start_with?("-")
+          raise ActionFailed, "driver.host_only_network requires host-only networking and a network name"
+        end
+
+        return if network_inventory.any? { |entry| entry["Type"] == "host-only" && entry["Network ID"] == name }
+
+        raise ActionFailed, "Parallels does not list #{name} as a host-only network"
+      end
+
       def configure_network(uuid, network)
         return unless network[:mode]
 
         arguments = ["--type", network.fetch(:mode)]
-        arguments.push("--iface", network.fetch(:bridge_interface)) if network[:bridge_interface]
+        interface = network[:bridge_interface] || network[:host_only_network]
+        arguments.push("--iface", interface) if interface
         prlctl("set", uuid, "--device-set", "net0", *arguments)
         return unless network[:static_ip]
 

@@ -45,6 +45,7 @@ module Kitchen
 
       default_config :network_mode
       default_config :bridge_interface
+      default_config :host_only_network
       default_config :static_ip
       default_config :port_forward
 
