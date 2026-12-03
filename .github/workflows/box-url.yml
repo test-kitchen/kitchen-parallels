@@ -1,0 +1,33 @@
+---
+name: Box URL integration
+
+"on":
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  box-url:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_WITHOUT: development:smoke
+      TEST_KITCHEN_PATH: ${{ github.workspace }}/kitchen-core
+    steps:
+      - uses: actions/checkout@v7
+      # Keep the driver tests in this repository. Use the core PR for its runtime.
+      - uses: actions/checkout@v7
+        with:
+          repository: test-kitchen/test-kitchen
+          ref: 9420d5972d06b6e53e244ff1803c56abd1921e69
+          path: kitchen-core
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: Require box URL template support
+        run: >-
+          bundle exec ruby -r kitchen/box/source
+          -e 'abort unless Kitchen::Box::Source.private_method_defined?(:validate_remote_box_source)'
+      - run: bundle exec rake test
