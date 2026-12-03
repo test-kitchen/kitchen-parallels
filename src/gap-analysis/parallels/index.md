@@ -33,7 +33,7 @@ identify their own checkout and Kitchen version.
 | VM-11 | Gap | Verify whether guest hostname and graceful stop with a timeout can be offered reliably. |
 | NET-01 | Verified for direct Linux SSH on main | Kitchen used the saved direct IPv4 endpoint and configured user and supplied key. PTY login and noninteractive execution worked on 4.3.0. |
 | NET-02 | N/A for the current Kitchen transport | The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests. |
-| NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. The guest replied directly, but both Kitchen VM-ID and native guest-IPv4 rules timed out when this Mac sent to its loopback or Wi-Fi address. The native CLI takes a source port without a bind address. Automatic allocation remains open. |
+| NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. The guest replied directly, but both Kitchen VM-ID and native guest-IPv4 rules timed out when this Mac sent to its loopback or Wi-Fi address. The native CLI takes a source port without a bind address. [#47](https://github.com/test-kitchen/kitchen-parallels/pull/47) verified opt-in alternate TCP-port selection, stable retry after the requested port was released, and cleanup. |
 | NET-04 | Partial | Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, [#42](https://github.com/test-kitchen/kitchen-parallels/pull/42) completed a disposable static host-only create and SSH without a diagnostic ping. [#46](https://github.com/test-kitchen/kitchen-parallels/pull/46) covers a second observed Guest Tools error within the static setup deadline. A separate main run timed out before host-only DHCP supplied an IPv4 address. Automatic SSH readiness after rebuild and named private networks remain open. |
 | NET-05 | Verified on #44, pending merge | On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration. |
 | NET-06 | Verified for two adapters inherited from a box on main | Two concurrent imports had four distinct MACs, each matching the live guest interface. Kitchen SSH and the default route used the Shared adapter. Both guests reached each other through the separate Host-Only adapter. The fixture needed temporary management addressing and a guest boot intervention because DHCP was unavailable. Kitchen destroyed both guests and restored provider inventory. |
@@ -389,7 +389,12 @@ stock Parallels rule targeting the guest IPv4 timed out at the host loopback
 and Wi-Fi addresses. Both rules were cleaned up, and the original NAT and VM
 inventories were restored. Ingress from a separate host remains unverified.
 The native forwarding command takes a source port without a bind address.
-Automatic allocation remains open.
+On [#47](https://github.com/test-kitchen/kitchen-parallels/pull/47), an occupied
+TCP port triggered selection of an alternate from the explicit range. The
+original listener still received a test message. After the requested port
+was released, a separate Kitchen create kept the same VM and rule. Teardown
+restored both inventories. An exhausted range is covered by a fixture.
+The candidate is pending merge.
 
 [#41 TCP collision](https://github.com/test-kitchen/kitchen-parallels/pull/41)
 and [#45 UDP forwarding](https://github.com/test-kitchen/kitchen-parallels/pull/45)
