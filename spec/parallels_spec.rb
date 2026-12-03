@@ -145,6 +145,54 @@ describe Kitchen::Driver::Parallels do
     end
   end
 
+  it "rejects an incompatible local box before registration and allows compatible and legacy metadata" do
+    host = Kitchen::Box::Catalog.host_architecture
+    other = host == "arm64" ? "amd64" : "arm64"
+
+    [other, host, nil].each do |architecture|
+      Dir.mktmpdir do |root|
+        path = File.join(root, "kitchen.yml")
+        archive = File.join(root, "fixture.box")
+        source = File.join(root, "source")
+        bundle = File.join(source, "fixture.pvm")
+        FileUtils.mkdir_p(bundle)
+        File.write(File.join(bundle, "config.pvs"), "")
+        metadata = { "provider" => "parallels" }
+        metadata["architecture"] = architecture if architecture
+        File.write(File.join(source, "metadata.json"), JSON.generate(metadata))
+        assert system("/usr/bin/tar", "-cf", archive, "-C", source, "metadata.json", "fixture.pvm")
+        File.write(path, YAML.dump({
+          "driver" => { "name" => "parallels", "box" => archive },
+          "platforms" => [{ "name" => "ubuntu" }],
+          "suites" => [{ "name" => "default" }],
+        }))
+        loader = Kitchen::Loader::YAML.new(project_config: path, process_local: false, process_global: false)
+        instance = Kitchen::Config.new(loader: loader, kitchen_root: root, log_level: :error).instances.first
+
+        registered = false
+        provider = lambda do |*args|
+          if args.first == "register"
+            registered = true
+            raise Kitchen::ActionFailed, "registration intercepted"
+          end
+
+          assert_equal "list", args.first
+          "[]"
+        end
+        instance.driver.stub(:prlctl, provider) do
+          error = assert_raises(Kitchen::InstanceFailure) { instance.create }
+          if architecture == other
+            assert_match(/Box architecture "#{other}" does not match host architecture #{host}/, error.cause.message)
+            refute registered
+          else
+            assert_equal "registration intercepted", error.cause.message
+            assert registered
+          end
+        end
+      end
+    end
+  end
+
   it "rejects invalid hardware values before invoking Parallels" do
     %i{cpus memory}.each do |key|
       [0, -1, 1.5, true, "2"].each do |value|
