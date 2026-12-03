@@ -268,6 +268,67 @@ describe Kitchen::Driver::Parallels do
     end
   end
 
+  it "reserves a fallback port across uncertain adds and cleans up only the selected rule" do
+    forward = { host_port: 22022, guest_port: 22, fallback_ports: [22023, 22024] }
+    with_network_driver({ mode: "shared", forward: forward }, port_forward: forward) do |driver, state, _|
+      token = state.fetch(:parallels_token)
+      rule_name = "kitchen-#{token}"
+      foreign = { "source port" => 22022, "destination IP/VM id" => "{foreign}", "destination port" => 22 }
+      other = foreign.merge("source port" => 22023)
+      selected = foreign.merge("source port" => 22024, "destination IP/VM id" => "{#{token}}")
+      inventory = { "foreign" => foreign, "other" => other }
+      commands = []
+      command = lambda do |*args|
+        commands << args
+        if args.include?("--nat-tcp-add")
+          assert_equal 22024, state[:parallels_forward_host_port]
+          assert state[:parallels_forward_attempted]
+          inventory[rule_name] = selected
+          raise Kitchen::ActionFailed, "Connection lost after adding rule"
+        end
+
+        inventory.delete(args.last)
+      end
+      checked = Minitest::Mock.new
+      checked.expect(:call, nil, [22024, "tcp"])
+
+      driver.stub(:shared_forward_rules, inventory) do
+        driver.stub(:info, ->(_) {}) do
+          driver.stub(:command, command) do
+            driver.stub(:ensure_forward_port_available, checked) do
+              error = assert_raises(Kitchen::ActionFailed) { driver.send(:install_port_forward, state) }
+              assert_match(/Connection lost/, error.message)
+              inventory.delete("foreign")
+              driver.send(:install_port_forward, state)
+              assert_equal 22024, state[:parallels_forward_host_port]
+              driver.send(:remove_port_forward, state)
+              refute state.key?(:parallels_forward_host_port)
+            end
+          end
+        end
+      end
+      checked.verify
+      assert_equal [
+        ["prlsrvctl", "net", "set", "Shared", "--nat-tcp-add", "#{rule_name},22024,{#{token}},22"],
+        ["prlsrvctl", "net", "set", "Shared", "--nat-tcp-del", rule_name],
+      ], commands
+      assert_equal({ "other" => other }, inventory)
+    end
+  end
+
+  it "rejects an exhausted fallback range before recording an attempted add" do
+    forward = { host_port: 22022, guest_port: 22, fallback_ports: [22023, 22023] }
+    with_network_driver({ mode: "shared", forward: forward }, port_forward: forward) do |driver, state, _|
+      inventory = { "requested" => { "source port" => 22022 }, "fallback" => { "source port" => 22023 } }
+      driver.stub(:shared_forward_rules, inventory) do
+        error = assert_raises(Kitchen::ActionFailed) { driver.send(:install_port_forward, state) }
+        assert_match(/No available.*22023-22023/, error.message)
+      end
+      refute state.key?(:parallels_forward_attempted)
+      refute state.key?(:parallels_forward_host_port)
+    end
+  end
+
   it "retains cleanup state on inventory failures and destroys after Shared is confirmed absent" do
     forward = { host_port: 22022, guest_port: 22 }
     with_network_driver({ mode: "shared", forward: forward }, port_forward: forward) do |driver, state, vm|

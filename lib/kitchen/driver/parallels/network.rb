@@ -8,6 +8,9 @@ require "socket" unless defined?(Socket)
 module Kitchen
   module Driver
     module ParallelsNetwork
+      class ForwardPortInUse < ActionFailed; end
+      private_constant :ForwardPortInUse
+
       private
 
       def network_configuration
@@ -36,8 +39,8 @@ module Kitchen
       end
 
       def normalize_port_forward(forward)
-        unless forward.is_a?(Hash) && (forward.keys - %i{host_port guest_port protocol}).empty? &&
-            forward.values_at(:host_port, :guest_port).all? { |port| port.is_a?(Integer) && (1..65535).cover?(port) }
+        unless forward.is_a?(Hash) && (forward.keys - %i{host_port guest_port protocol fallback_ports}).empty? &&
+            forward.values_at(:host_port, :guest_port).all? { |port| valid_forward_port?(port) }
           raise ActionFailed, "driver.port_forward requires integer host_port and guest_port values from 1 to 65535"
         end
 
@@ -46,8 +49,20 @@ module Kitchen
           raise ActionFailed, "driver.port_forward protocol must be tcp or udp"
         end
 
+        if forward.key?(:fallback_ports)
+          range = forward[:fallback_ports]
+          unless range.is_a?(Array) && range.size == 2 &&
+              range.all? { |port| valid_forward_port?(port) } && range.first <= range.last
+            raise ActionFailed, "driver.port_forward fallback_ports must be two ascending ports from 1 to 65535"
+          end
+        end
+
         # Explicit TCP and records saved before protocol selection have the same identity.
         protocol == "tcp" ? forward.reject { |key, _| key == :protocol } : forward
+      end
+
+      def valid_forward_port?(port)
+        port.is_a?(Integer) && (1..65535).cover?(port)
       end
 
       def validate_bridge_interface(mode, bridge)
@@ -76,19 +91,57 @@ module Kitchen
         name, expected, protocol = port_forward_rule(state)
         with_shared_forward_rules(protocol) do |rules|
           raise ActionFailed, "Parallels Shared network is unavailable" unless rules
-          return if rules[name] == expected
 
-          host_port = expected.fetch("source port")
-          if rules.key?(name) || rules.values.any? { |rule| rule["source port"] == host_port }
-            raise ActionFailed, "The Parallels #{protocol.upcase} forward name or host port is already in use"
+          if rules[name] == expected
+            report_fallback_port(state, protocol)
+            return
+          end
+          if rules.key?(name)
+            raise ActionFailed, "The Parallels #{protocol.upcase} forward name is already in use"
           end
 
-          ensure_forward_port_available(host_port, protocol)
+          requested_port = expected.fetch("source port")
+          fallback_ports = state.dig(:parallels_network, :forward, :fallback_ports) unless state[:parallels_forward_attempted]
+          host_port = select_forward_port(requested_port, protocol, rules, fallback_ports)
+          state[:parallels_forward_host_port] = host_port if host_port != requested_port
           state[:parallels_forward_attempted] = true
           checkpoint(state)
           arguments = [name, host_port, expected.fetch("destination IP/VM id"), expected.fetch("destination port")]
           command("prlsrvctl", "net", "set", "Shared", "--nat-#{protocol}-add", arguments.join(","))
+          report_fallback_port(state, protocol)
         end
+      end
+
+      def select_forward_port(requested_port, protocol, rules, fallback_ports)
+        used_ports = rules.values.map { |rule| rule["source port"] }
+        if used_ports.include?(requested_port)
+          raise ForwardPortInUse, "The Parallels #{protocol.upcase} forward name or host port is already in use"
+        end
+
+        ensure_forward_port_available(requested_port, protocol)
+        requested_port
+      rescue ForwardPortInUse
+        raise unless fallback_ports
+
+        first, last = fallback_ports
+        selected = (first..last).find do |port|
+          next false if port == requested_port || used_ports.include?(port)
+
+          begin
+            ensure_forward_port_available(port, protocol)
+            true
+          rescue ForwardPortInUse
+            false
+          end
+        end
+        return selected if selected
+
+        raise ActionFailed, "No available Parallels Shared #{protocol.upcase} host port in fallback range #{first}-#{last}"
+      end
+
+      def report_fallback_port(state, protocol)
+        port = state[:parallels_forward_host_port]
+        info("Parallels Shared #{protocol.upcase} forward selected fallback host port #{port}") if port
       end
 
       def ensure_forward_port_available(port, protocol)
@@ -97,7 +150,7 @@ module Kitchen
           socket.bind(Socket.sockaddr_in(port, "0.0.0.0"))
         end
       rescue Errno::EADDRINUSE
-        raise ActionFailed, "The Parallels Shared #{protocol.upcase} host port #{port} is already in use by a local socket"
+        raise ForwardPortInUse, "The Parallels Shared #{protocol.upcase} host port #{port} is already in use by a local socket"
       end
 
       def remove_port_forward(state)
@@ -109,6 +162,7 @@ module Kitchen
             command("prlsrvctl", "net", "set", "Shared", "--nat-#{protocol}-del", name)
           end
           state.delete(:parallels_forward_attempted)
+          state.delete(:parallels_forward_host_port)
           checkpoint(state)
         end
       end
@@ -128,7 +182,7 @@ module Kitchen
       def port_forward_rule(state)
         forward = state.fetch(:parallels_network).fetch(:forward)
         ["kitchen-#{state.fetch(:parallels_token)}", {
-          "source port" => forward.fetch(:host_port),
+          "source port" => state.fetch(:parallels_forward_host_port) { forward.fetch(:host_port) },
           "destination IP/VM id" => "{#{state.fetch(:parallels_uuid)}}",
           "destination port" => forward.fetch(:guest_port),
         }, forward.fetch(:protocol, "tcp")]
