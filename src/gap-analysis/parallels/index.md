@@ -33,9 +33,9 @@ identify their own checkout and Kitchen version.
 | VM-11 | Gap | Verify whether guest hostname and graceful stop with a timeout can be offered reliably. |
 | NET-01 | Verified for direct Linux SSH on main | Kitchen used the saved direct IPv4 endpoint and configured user and supplied key. PTY login and noninteractive execution worked on 4.3.0. |
 | NET-02 | N/A for the current Kitchen transport | The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests. |
-| NET-03 | Partial | [Networking #25](https://github.com/test-kitchen/kitchen-parallels/pull/25) verified explicit Shared TCP forwarding and cleanup live. The driver rejects duplicate Shared TCP rules. Fixtures cover retry after an uncertain add and preserving foreign rules. Live occupied-listener handling is unverified. UDP, configurable bind and automatic allocation are unsupported. |
-| NET-04 | Partial on main; static peer traffic and WAN isolation verified with #33 and #34 | Main failed host-only IPv4 readiness. With both fixes, two single-NIC guests had distinct addresses and MACs, reached each other over ICMP and could not connect to the external IPv4 endpoint the Mac reached. The first SSH connection established after a guest-to-host diagnostic ping. |
-| NET-05 | Partial | #25 verified bridged SSH with an explicit key. Verify selected interface and address reporting. |
+| NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. A live UDP probe to the host loopback timed out with the guest responder running. The native CLI takes a source port without a bind address. Automatic allocation remains open. |
+| NET-04 | Partial | Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, [#42](https://github.com/test-kitchen/kitchen-parallels/pull/42) completed a disposable static host-only create and SSH without a diagnostic ping. [#46](https://github.com/test-kitchen/kitchen-parallels/pull/46) covers a second observed Guest Tools error within the static setup deadline. Automatic SSH readiness after rebuild and the remaining private-network cases are open. |
+| NET-05 | Partial | #25 verified bridged SSH with an explicit key. [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) adds explicit host interface selection. Kitchen 4.3.0 rejected an unavailable interface before provider registration. Live success on a selected interface and matching the saved IPv4 to the guest remain open. |
 | NET-06 | Partial on main; single-adapter isolation passed with #33 and #34 | Two live imports had distinct MACs. Retry and rebuild identity are covered by IMG-07. The MAC fix has fixture coverage for multiple inherited adapters. A live two-adapter import and per-adapter routing remain open. |
 | NET-07 | Generated-key isolation verified on main | Two URL-imported guests used distinct Kitchen-generated keys. Destroy removed each guest's private key and left the other guest reachable until its own teardown. Agent and proxy coverage remains open where advertised. |
 | NET-08 | Partial | [WinRM #26](https://github.com/test-kitchen/kitchen-parallels/pull/26) verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. HTTPS certificate authentication has fixture coverage only. |
@@ -375,19 +375,21 @@ supplies backend records. Core owns dispatch and presentation.
 
 ## NET-03 service forwarding
 
-The driver installs an explicit Shared TCP rule and leaves Kitchen SSH on the
-guest IP. Its fixed-port conflict check examines existing Shared TCP rules.
-There is no live evidence that a collision with an unrelated macOS listener
-preserves that service. The actual listener bind and reachability from a second
-host are also unverified. UDP dispatch, configurable host bind and automatic
-port selection are outside current support.
+Main supports an explicit Shared TCP rule and keeps Kitchen SSH on the guest
+IPv4 address. The uncertain-add fixture confirms adoption of the exact rule
+on retry. Teardown removes the owned rule and preserves foreign entries.
 
-On main, the uncertain-add fixture records one add, then retries after a
-simulated lost reply. The retry adopts the exact existing rule. Destroy
-removes that rule and retains the foreign rule. A separate fixture preserves
-cleanup state across unavailable or malformed inventory. The prior live run
-verified removal of the exact temporary TCP rule.
-[Networking fixtures](https://github.com/test-kitchen/kitchen-parallels/blob/141da07865f5310dea24fe57401f15029fec5cc1/spec/network_spec.rb#L111)
+On released Test Kitchen 4.3.0 and Parallels 27.1.0, the open stack rejected
+occupied TCP and UDP sockets. The UDP run then installed one rule, retried
+with the same VM and rule, and restored the original VM and NAT inventories
+on teardown. The guest needed a guest-to-host ping to reach SSH in that run.
+A host-loopback UDP probe timed out after SSH confirmed the guest responder
+was listening. Delivery via another host address remains unverified. The Parallels
+native forwarding command takes a source port without a bind address.
+Automatic allocation remains open.
+
+[#41 TCP collision](https://github.com/test-kitchen/kitchen-parallels/pull/41)
+and [#45 UDP forwarding](https://github.com/test-kitchen/kitchen-parallels/pull/45)
 
 ## Linked clones on #23
 
