@@ -320,9 +320,11 @@ For a TCP port forward, set `driver.port_forward` to
 `{ host_port: 22080, guest_port: 8080 }`. This selects shared networking when
 no mode is supplied. The rule can expose the guest service to systems that
 can reach the host port. Kitchen continues to use the guest IP for SSH.
-Kitchen rejects a host port already occupied by an IPv4 TCP listener and
-removes its own forward during destroy. UDP, multiple forwards, IPv6 static
-addresses, and configurable bind addresses are outside these options. Destroy
+TCP is the default. Set `protocol: udp` in the same map for a UDP service.
+Kitchen rejects a host port already occupied by an IPv4 socket for the
+selected protocol and removes its own forward during destroy. Parallels
+Shared NAT takes a source port without a host bind address. Multiple
+forwards and IPv6 static addresses are outside these options. Destroy
 and recreate an instance when changing its network configuration.
 
 ## Package a stopped instance

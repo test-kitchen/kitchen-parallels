@@ -27,14 +27,27 @@ module Kitchen
 
         unless forward.nil?
           raise ActionFailed, "driver.port_forward requires shared networking" unless mode == "shared"
-          unless forward.is_a?(Hash) && forward.keys.sort_by(&:to_s) == %i{guest_port host_port} &&
-              forward.values.all? { |port| port.is_a?(Integer) && (1..65535).cover?(port) }
-            raise ActionFailed, "driver.port_forward requires integer host_port and guest_port values from 1 to 65535"
-          end
+
+          forward = normalize_port_forward(forward)
         end
 
         validate_bridge_interface(mode, bridge) unless bridge.nil?
         { mode: mode, static_ip: static_ip, forward: forward, bridge_interface: bridge }.compact
+      end
+
+      def normalize_port_forward(forward)
+        unless forward.is_a?(Hash) && (forward.keys - %i{host_port guest_port protocol}).empty? &&
+            forward.values_at(:host_port, :guest_port).all? { |port| port.is_a?(Integer) && (1..65535).cover?(port) }
+          raise ActionFailed, "driver.port_forward requires integer host_port and guest_port values from 1 to 65535"
+        end
+
+        protocol = forward.fetch(:protocol, "tcp")
+        unless %w{tcp udp}.include?(protocol)
+          raise ActionFailed, "driver.port_forward protocol must be tcp or udp"
+        end
+
+        # Explicit TCP and records saved before protocol selection have the same identity.
+        protocol == "tcp" ? forward.reject { |key, _| key == :protocol } : forward
       end
 
       def validate_bridge_interface(mode, bridge)
@@ -60,52 +73,53 @@ module Kitchen
       end
 
       def install_port_forward(state)
-        name, expected = port_forward_rule(state)
-        with_shared_tcp_rules do |rules|
+        name, expected, protocol = port_forward_rule(state)
+        with_shared_forward_rules(protocol) do |rules|
           raise ActionFailed, "Parallels Shared network is unavailable" unless rules
           return if rules[name] == expected
 
           host_port = expected.fetch("source port")
           if rules.key?(name) || rules.values.any? { |rule| rule["source port"] == host_port }
-            raise ActionFailed, "The Parallels TCP forward name or host port is already in use"
+            raise ActionFailed, "The Parallels #{protocol.upcase} forward name or host port is already in use"
           end
 
-          ensure_forward_port_available(host_port)
+          ensure_forward_port_available(host_port, protocol)
           state[:parallels_forward_attempted] = true
           checkpoint(state)
           arguments = [name, host_port, expected.fetch("destination IP/VM id"), expected.fetch("destination port")]
-          command("prlsrvctl", "net", "set", "Shared", "--nat-tcp-add", arguments.join(","))
+          command("prlsrvctl", "net", "set", "Shared", "--nat-#{protocol}-add", arguments.join(","))
         end
       end
 
-      def ensure_forward_port_available(port)
-        Socket.open(Socket::AF_INET, Socket::SOCK_STREAM) do |socket|
+      def ensure_forward_port_available(port, protocol)
+        socket_type = protocol == "udp" ? Socket::SOCK_DGRAM : Socket::SOCK_STREAM
+        Socket.open(Socket::AF_INET, socket_type) do |socket|
           socket.bind(Socket.sockaddr_in(port, "0.0.0.0"))
         end
       rescue Errno::EADDRINUSE
-        raise ActionFailed, "The Parallels Shared TCP host port #{port} is already in use by a local listener"
+        raise ActionFailed, "The Parallels Shared #{protocol.upcase} host port #{port} is already in use by a local socket"
       end
 
       def remove_port_forward(state)
         return unless state[:parallels_forward_attempted]
 
-        name, expected = port_forward_rule(state)
-        with_shared_tcp_rules do |rules|
+        name, expected, protocol = port_forward_rule(state)
+        with_shared_forward_rules(protocol) do |rules|
           if rules && rules[name] == expected
-            command("prlsrvctl", "net", "set", "Shared", "--nat-tcp-del", name)
+            command("prlsrvctl", "net", "set", "Shared", "--nat-#{protocol}-del", name)
           end
           state.delete(:parallels_forward_attempted)
           checkpoint(state)
         end
       end
 
-      def with_shared_tcp_rules
+      def with_shared_forward_rules(protocol)
         # Shared NAT is host-wide. Serialise Kitchen updates across this user's projects.
         path = File.join(Etc.getpwuid(Process.uid).dir, ".kitchen-parallels-nat.lock")
         File.open(path, File::RDWR | File::CREAT | File::NOFOLLOW, 0o600) do |lock|
           raise ActionFailed, "Cannot lock the Parallels Shared network" unless lock.flock(File::LOCK_EX)
 
-          yield shared_tcp_rules
+          yield shared_forward_rules(protocol)
         end
       rescue SystemCallError => e
         raise ActionFailed, "Cannot lock the Parallels Shared network: #{e.message}"
@@ -117,7 +131,7 @@ module Kitchen
           "source port" => forward.fetch(:host_port),
           "destination IP/VM id" => "{#{state.fetch(:parallels_uuid)}}",
           "destination port" => forward.fetch(:guest_port),
-        }]
+        }, forward.fetch(:protocol, "tcp")]
       end
 
       def network_inventory
@@ -132,14 +146,14 @@ module Kitchen
         networks
       end
 
-      def shared_tcp_rules
+      def shared_forward_rules(protocol)
         shared = network_inventory.find { |network| network["Network ID"] == "Shared" && network["Type"] == "shared" }
         return unless shared
 
         nat = shared.fetch("NAT server", {})
-        rules = nat.fetch("TCP rules", {}) if nat.is_a?(Hash)
+        rules = nat.fetch("#{protocol.upcase} rules", {}) if nat.is_a?(Hash)
         unless rules.is_a?(Hash) && rules.values.all?(Hash)
-          raise ActionFailed, "Invalid Shared TCP rules from prlsrvctl net list"
+          raise ActionFailed, "Invalid Shared #{protocol.upcase} rules from prlsrvctl net list"
         end
 
         rules
