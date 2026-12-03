@@ -150,8 +150,8 @@ identify their own checkout and Kitchen version.</p>
     </tr>
     <tr>
       <td>NET-05</td>
-      <td>Partial</td>
-      <td>#25 verified bridged SSH with an explicit key. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/44">#44</a> adds explicit host interface selection. Kitchen 4.3.0 rejected an unavailable interface before provider registration. Live success on a selected interface and matching the saved IPv4 to the guest remain open.</td>
+      <td>Verified on #44, pending merge</td>
+      <td>On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, <a href="https://github.com/test-kitchen/kitchen-parallels/pull/44">#44</a> selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration.</td>
     </tr>
     <tr>
       <td>NET-06</td>
@@ -677,6 +677,18 @@ Automatic allocation remains open.</p>
 
 <p><a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41 TCP collision</a>
 and <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45 UDP forwarding</a></p>
+
+<h2 id="net-05-explicit-bridge">NET-05 explicit bridge</h2>
+
+<p>On <code class="highlighter-rouge">03198fa561406f3cd1dd9831b50e4c1eafd20ac4</code>, released Test Kitchen
+4.3.0 created a disposable Linux guest on Parallels Desktop 27.1.0 with
+<code class="highlighter-rouge">bridge_interface: en8</code>. VM inventory reported Thunderbolt Ethernet Slot 1,
+which the Parallels network inventory mapped to that interface. The box
+used a fresh fixture key with password and keyboard-interactive
+authentication disabled. Kitchen SSH succeeded and <code class="highlighter-rouge">kitchen exec</code> confirmed
+the saved hostname was the guest’s DHCP IPv4 address. Destroy restored the
+original VM and NAT inventories. The candidate remains in
+<a href="https://github.com/test-kitchen/kitchen-parallels/pull/44">#44</a>.</p>
 
 <h2 id="net-06-inherited-adapters-and-net-07-ssh-proxy">NET-06 inherited adapters and NET-07 SSH proxy</h2>
 
