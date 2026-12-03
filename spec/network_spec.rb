@@ -398,6 +398,16 @@ describe Kitchen::Driver::Parallels do
     end
   end
 
+  it "preserves system errors from forwarding after acquiring the Shared lock" do
+    forward = { host_port: 22022, guest_port: 22 }
+    with_network_driver({ mode: "shared", forward: forward }, port_forward: forward) do |driver, state, _|
+      driver.stub(:shared_forward_rules, ->(_protocol) { raise Errno::EACCES, "NAT inventory" }) do
+        error = assert_raises(Errno::EACCES) { driver.send(:install_port_forward, state) }
+        assert_match(/NAT inventory/, error.message)
+      end
+    end
+  end
+
   it "retains cleanup state on inventory failures and destroys after Shared is confirmed absent" do
     forward = { host_port: 22022, guest_port: 22 }
     with_network_driver({ mode: "shared", forward: forward }, port_forward: forward) do |driver, state, vm|

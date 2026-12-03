@@ -183,12 +183,16 @@ module Kitchen
       def with_shared_forward_rules(protocol)
         # Shared NAT is host-wide. Serialise Kitchen updates across this user's projects.
         path = File.join(Etc.getpwuid(Process.uid).dir, ".kitchen-parallels-nat.lock")
+        acquired = false
         File.open(path, File::RDWR | File::CREAT | File::NOFOLLOW, 0o600) do |lock|
           raise ActionFailed, "Cannot lock the Parallels Shared network" unless lock.flock(File::LOCK_EX)
 
+          acquired = true
           yield shared_forward_rules(protocol)
         end
       rescue SystemCallError => e
+        raise if acquired
+
         raise ActionFailed, "Cannot lock the Parallels Shared network: #{e.message}"
       end
 
