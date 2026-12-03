@@ -321,12 +321,12 @@ For a TCP port forward, set `driver.port_forward` to
 no mode is supplied. The rule can expose the guest service to systems that
 can reach the host port. Kitchen continues to use the guest IP for SSH.
 TCP is the default. Set `protocol: udp` in the same map for a UDP service.
-Kitchen rejects a host port already occupied by an IPv4 socket for the
-selected protocol and removes its own forward during destroy. To allow a
-fallback when the requested port is taken, set `fallback_ports: [22081, 22090]`
-in the forwarding map. Kitchen reports the selected port and retains it
-for retries and cleanup. An exhausted range fails without adding a rule. Parallels
-Shared NAT takes a source port without a host bind address. Multiple
+By default, Kitchen rejects a host port occupied by an IPv4 socket for the
+selected protocol. To allow fallback, set `fallback_ports: [22081, 22090]`
+in the forwarding map. Both endpoints are inclusive. Kitchen reports the
+selected port and retains it even if the requested port later becomes free.
+An exhausted range fails without adding a rule. Destroy removes the owned
+rule. Parallels Shared NAT takes a source port without a host bind address. Multiple
 forwards and IPv6 static addresses are outside these options. Destroy
 and recreate an instance when changing its network configuration.
 
