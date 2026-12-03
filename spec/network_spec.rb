@@ -96,6 +96,26 @@ describe Kitchen::Driver::Parallels do
     provider.verify
   end
 
+  it "only probes an on-subnet host adapter on the selected virtual network" do
+    driver = Kitchen::Driver::Parallels.new
+    network = { mode: "host-only", host_only_network: "Private lab" }
+    cidr = "10.37.129.10/24"
+    inventory = { "Type" => "host-only", "Parallels adapter" => { "IPv4 address" => "10.37.129.2" } }
+    command = lambda do |*arguments, timeout:|
+      assert_equal ["prlsrvctl", "net", "info", "Private lab", "--json"], arguments
+      assert_equal 2, timeout
+      JSON.generate(inventory)
+    end
+
+    Process.stub(:clock_gettime, 100) do
+      driver.stub(:command, command) do
+        assert_equal "10.37.129.2", driver.send(:static_host_adapter, network, cidr, 110)
+        assert_nil driver.send(:static_host_adapter, network, "192.0.2.10/24", 110)
+        assert_nil driver.send(:static_host_adapter, { mode: "bridged" }, cidr, 110)
+      end
+    end
+  end
+
   it "shares the IPv4 deadline between guest setup and polling and applies Netplan once" do
     cidr = "10.37.129.10/24"
     with_network_driver({ mode: "host-only", static_ip: cidr }, network_mode: "host-only", static_ip: cidr, ip_timeout: 30) do |driver, state, vm|
@@ -204,7 +224,7 @@ describe Kitchen::Driver::Parallels do
         when "exec"
           assert_equal "running", vm["status"]
           assert_equal state[:parallels_uuid], args[2]
-          assert_match(%r{10\.37\.129\.10/24\z}, args.fetch(3))
+          assert_equal ["10.37.129.10/24", "10.37.129.2"], Shellwords.split(args.fetch(3)).last(2)
           guest_attempts += 1
           raise Kitchen::ActionFailed, "Guest adapter still uses DHCP" if guest_attempts == 1
         else flunk("Unexpected command: #{args.inspect}")
@@ -500,7 +520,7 @@ describe Kitchen::Driver::Parallels do
   end
 
   def assert_static_profile_applied_once(shell_command)
-    shell, flags, command_flag, script, name, cidr = shell_command
+    shell, flags, command_flag, script, name, cidr, host = shell_command
     Dir.mktmpdir do |root|
       FileUtils.mkdir_p("#{root}/eth0/device")
       File.write("#{root}/eth0/type", "1\n")
@@ -521,12 +541,29 @@ describe Kitchen::Driver::Parallels do
           echo '2: eth0 inet 10.37.129.10/24 scope global eth0'
         }
       SH
-      output, errors, status = Open3.capture3(shell, flags, command_flag, commands + script.sub("/sys/class/net", root), name, cidr)
+      ping = File.join(root, "ping")
+      File.write(ping, <<~SH)
+        #!/bin/sh
+        echo "$*" > probe
+        sleep 2
+        echo complete > probe-finished
+      SH
+      File.chmod(0o700, ping)
+      env = { "PATH" => "#{root}:#{ENV.fetch("PATH")}" }
+      output, errors, status = Open3.capture3(env, shell, flags, command_flag, commands + script.sub("/sys/class/net", root), name, cidr, host, chdir: root)
       assert status.success?, errors
       assert_equal [
         "set --origin-hint 99-kitchen-static ethernets.uplink={dhcp4: false, addresses: [10.37.129.10/24]}",
         "apply",
       ], output.lines.map(&:strip)
+      probe = File.join(root, "probe")
+      100.times do
+        break if File.exist?(probe) && !File.empty?(probe)
+
+        sleep 0.01
+      end
+      assert_equal "-I eth0 -c 1 -w 1 10.37.129.2", File.read(probe).strip
+      refute File.exist?(File.join(root, "probe-finished"))
     end
   end
 
@@ -547,7 +584,9 @@ describe Kitchen::Driver::Parallels do
 
       account = Struct.new(:dir).new(root)
       Etc.stub(:getpwuid, account) do
-        driver.stub(:instance, instance) { yield driver, state, vm }
+        driver.stub(:instance, instance) do
+          driver.stub(:static_host_adapter, "10.37.129.2") { yield driver, state, vm }
+        end
       end
     end
   end
