@@ -27,6 +27,7 @@ module Kitchen
 
         unless forward.nil?
           raise ActionFailed, "driver.port_forward requires shared networking" unless mode == "shared"
+
           forward = normalize_port_forward(forward)
         end
 
