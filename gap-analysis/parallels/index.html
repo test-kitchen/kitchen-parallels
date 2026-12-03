@@ -22,10 +22,10 @@
   <main id="content" class="wrap">
     <h1 id="parallels-capability-evidence">Parallels capability evidence</h1>
 
-<p>Current main tested at <code class="highlighter-rouge">141da07865f5310dea24fe57401f15029fec5cc1</code> on
-Parallels Desktop 27.1.0 (58756), with Test Kitchen 4.2.1 and a local Ubuntu
-24.04 ARM64 box. “Partial” means part of the shared scenario remains
-unverified or depends on a draft. Earlier live results are identified separately.</p>
+<p>The latest main verification used <code class="highlighter-rouge">40245f5ebaae66d5ff7f55840435c2e85b174c44</code>,
+Parallels Desktop 27.1.0 (58756), Test Kitchen 4.3.0 and Ubuntu 24.04 ARM64.
+“Partial” means part of the shared scenario remains unverified. Earlier runs
+identify their own checkout and Kitchen version.</p>
 
 <!-- markdownlint-disable MD013 -->
 
@@ -40,13 +40,13 @@ unverified or depends on a draft. Earlier live results are identified separately
   <tbody>
     <tr>
       <td>IMG-01</td>
-      <td>Partial on main; rejection verified on #35</td>
-      <td>Local import and SSH passed earlier. Main rejected a wrong provider before registration. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/35">#35</a> also rejected an explicit amd64 declaration on an arm64 host and preserved legacy metadata in the import regression.</td>
+      <td>Verified on main</td>
+      <td>Local ARM64 import and SSH passed. On Kitchen 4.3.0, wrong-provider and wrong-architecture archives failed metadata validation before registration. Teardown cleared their state.</td>
     </tr>
     <tr>
       <td>IMG-02</td>
-      <td>Partial</td>
-      <td>The #32 URL template downloaded, booted and reached SSH with the proposed core URL support and #34. Released Kitchen still lacks the shared URL contract. #27 covers pinned catalogue downloads.</td>
+      <td>Verified for URL-template import on main with Kitchen 4.3.0</td>
+      <td>Doctor made no download. Kitchen expanded the template, verified the supplied digest, booted the downloaded Ubuntu ARM64 box, reached it over SSH and restored inventory at teardown. Pinned catalogue fixtures remain separately covered.</td>
     </tr>
     <tr>
       <td>IMG-03</td>
@@ -70,8 +70,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>IMG-07</td>
-      <td>Passed on main for a disposable ARM64 box</td>
-      <td>Fresh imports had distinct VM IDs, SSH host keys and MACs. Retrying preserved both. Rebuilding Alpha changed only Alpha. No test-side networking changes were used. A separate clean-host run remains open.</td>
+      <td>Shared packaging and identity verified on main with Kitchen 4.3.0</td>
+      <td>Retry preserved both guests’ VM IDs, SSH host keys and MACs. Rebuilding Alpha changed only Alpha. Rebuilt Alpha reached SSH after a guest-to-host diagnostic ping. Automatic host-only readiness and a separate clean-host run remain open.</td>
     </tr>
     <tr>
       <td>VM-01</td>
@@ -95,8 +95,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>VM-05</td>
-      <td>Partial on main; passed with proposed core</td>
-      <td>Separate instances passed on Kitchen 4.2.1. With core #2157 and the Parallels draft lock, two separate creates of the same instance completed with one SSH-reachable VM and one saved UUID. Destroy removed both.</td>
+      <td>Verified on main with Kitchen 4.3.0</td>
+      <td>Separate processes creating one instance finished with one running Parallels VM, one saved ID and working SSH. Destroy cleared the saved state and restored the VM inventory.</td>
     </tr>
     <tr>
       <td>VM-06</td>
@@ -130,8 +130,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>NET-01</td>
-      <td>Partial on main; passed with #34</td>
-      <td>Main previously reached separate direct SSH addresses. On #34, released Kitchen used the saved direct IPv4 endpoint, the configured vagrant user and the supplied key for both login in a PTY and noninteractive execution.</td>
+      <td>Verified for direct Linux SSH on main</td>
+      <td>Kitchen used the saved direct IPv4 endpoint and configured user and supplied key. PTY login and noninteractive execution worked on 4.3.0.</td>
     </tr>
     <tr>
       <td>NET-02</td>
@@ -160,8 +160,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>NET-07</td>
-      <td>Partial</td>
-      <td>The live run used a supplied key. Verify driver-managed key uniqueness and cleanup, plus agent and proxy behaviour where advertised.</td>
+      <td>Generated-key isolation verified on main</td>
+      <td>Two URL-imported guests used distinct Kitchen-generated keys. Destroy removed each guest’s private key and left the other guest reachable until its own teardown. Agent and proxy coverage remains open where advertised.</td>
     </tr>
     <tr>
       <td>NET-08</td>
@@ -175,13 +175,13 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>NET-10</td>
-      <td>Partial on main; passed with #34</td>
-      <td>Released Kitchen logged in over a PTY, uploaded and ran the shell provisioner, and failed the host command on remote exit 23. The main readiness timeout prevented this full run on the released driver.</td>
+      <td>Verified for Linux SSH on main</td>
+      <td>Kitchen 4.3.0 logged in over a PTY, transferred and ran a shell provisioner, and returned a host command failure reporting remote exit 23.</td>
     </tr>
     <tr>
       <td>GUEST-01</td>
-      <td>Verified with #34; main rerun pending</td>
-      <td>Released Kitchen ran the shell script, observed its deliberate failure, and successfully retried after clearing the trigger. The new main probe did not reach SSH readiness.</td>
+      <td>Verified for the Linux shell provisioner on main</td>
+      <td>Kitchen 4.3.0 completed the shell provisioner, surfaced an intentional failure, then succeeded on retry after its trigger was removed.</td>
     </tr>
     <tr>
       <td>GUEST-02</td>
@@ -190,8 +190,8 @@ unverified or depends on a draft. Earlier live results are identified separately
     </tr>
     <tr>
       <td>GUEST-03</td>
-      <td>Partial on main; passed with #34</td>
-      <td>Main and released Kitchen ran finally after a local pre-create failure. With #34, the expected create, converge, verify and destroy hooks ran in order. A remote pre-converge failure ran finally, skipped provisioning and retained the last successful action.</td>
+      <td>Verified for the tested Linux SSH hooks on main</td>
+      <td>Local and remote failures ran finally hooks. The remote failure skipped provisioning and preserved the last successful action. Recovery, verification and destroy completed.</td>
     </tr>
     <tr>
       <td>GUEST-04</td>
@@ -267,6 +267,57 @@ unverified or depends on a draft. Earlier live results are identified separately
 </table>
 
 <!-- markdownlint-enable MD013 -->
+
+<h2 id="test-kitchen-430-on-parallels-main">Test Kitchen 4.3.0 on Parallels main</h2>
+
+<p>The host ran Parallels Desktop 27.1.0 (58756). The driver checkout was
+<code class="highlighter-rouge">40245f5ebaae66d5ff7f55840435c2e85b174c44</code> on main. The harness pinned
+Test Kitchen 4.3.0 as an installed gem built from the official release
+tag at <code class="highlighter-rouge">488e469a503aae15ec94ad674c50a24a4a5c7c22</code>. RubyGems did not
+serve 4.3.0 during setup.
+<a href="https://github.com/test-kitchen/test-kitchen/releases/tag/v4.3.0">Test Kitchen v4.3.0</a></p>
+
+<ul>
+  <li><strong>VM-05</strong> started two separate Kitchen processes against one disposable
+instance. Both completed. The host inventory contained one new running VM,
+one Kitchen state file held its UUID, and Kitchen SSH succeeded. Destroy
+cleared the state and restored the original inventory.</li>
+  <li><strong>IMG-02</strong> used a loopback HTTP server, a URL template and the archive’s
+SHA-256. Doctor made no download. Create fetched the expanded URL and
+Kitchen SSH reported the configured guest user and <code class="highlighter-rouge">aarch64</code>. Teardown
+cleared state and restored the original provider inventory.</li>
+  <li>
+    <p><strong>NET-07</strong> reused that remote-box scenario. Two guests received distinct
+SSH keys with private files at mode <code class="highlighter-rouge">0600</code>. Destroy removed only the
+targeted guest’s key, and Beta could still use Kitchen SSH after Alpha’s
+destroy. Beta’s destroy removed its key too.</p>
+  </li>
+  <li><strong>IMG-01</strong> rejected both a wrong provider and an explicit amd64 archive
+on the arm64 host before registering a VM. The negative runs left the
+inventory unchanged and destroy cleared the project state.</li>
+  <li>
+    <p><strong>NET-01, NET-10, GUEST-01 and GUEST-03</strong> reused one Linux guest. The
+configured user logged in with the supplied key in a PTY and ran commands
+noninteractively. The shell provisioner transferred a script and recorded
+<code class="highlighter-rouge">start,complete,start,failed,start,complete</code>. Kitchen reported remote
+exit 23. A local create hook failed before registration and a remote
+pre-converge hook failed before provisioning. Both finally hooks ran.
+Retry, verify and destroy completed and restored the host inventory.</p>
+  </li>
+  <li><strong>IMG-07</strong> exercised the shared publisher. Kitchen packaged a stopped,
+disposable Ubuntu ARM64 source as a private <code class="highlighter-rouge">0600</code> archive with
+<code class="highlighter-rouge">provider: parallels</code> and <code class="highlighter-rouge">architecture: arm64</code>. Its SHA-256 was
+<code class="highlighter-rouge">a3e4b9139477ed43c5a0f434ba3a31e5fe746db67e5fcb9fd308fa478946dbf9</code>.
+Host disk space prevented the first rebuild while the template VM was
+still present. After teardown, the same archive was reimported with the
+template VM absent. Both guests preserved their VM ID, Ed25519 host key
+and MAC on create retry. Rebuilding Alpha changed only Alpha. Rebuilt Alpha
+had its expected static IPv4 but established SSH after a guest-to-host
+diagnostic ping. Automatic host-only readiness remains open. Ordinary
+Kitchen create retries recovered transient Guest Tools errors during
+import. Teardown restored inventory and Shared NAT rules, cleared state
+and preserved the archive checksum.</li>
+</ul>
 
 <h2 id="released-kitchen-archive-cli-and-guest-checks">Released Kitchen archive, CLI and guest checks</h2>
 
@@ -664,9 +715,8 @@ procedure.
 
 <ul>
   <li>Parallels main includes linked clones and the snapshot restore lock.
-Released Test Kitchen 4.2.1 still lacks the lifecycle hook. Core #2157
-contains it. Different-instance creation passed on released Kitchen and
-same-instance creation was verified separately with the hook candidate.
+Test Kitchen 4.3.0 ships the lifecycle hook and passed the same-instance
+check on Parallels main. Test Kitchen 4.2.1 lacks that hook.
 <a href="https://github.com/test-kitchen/test-kitchen/pull/2157">Core lifecycle #2157</a></li>
   <li>The MAC and static IPv4 fixes are on main. Host-only DHCP and automatic SSH
 readiness still need evidence.
