@@ -146,7 +146,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-04</td>
       <td>Partial</td>
-      <td>Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, <a href="https://github.com/test-kitchen/kitchen-parallels/pull/42">#42</a> completed a disposable static host-only create and SSH without a diagnostic ping. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/46">#46</a> covers a second observed Guest Tools error within the static setup deadline. Automatic SSH readiness after rebuild and the remaining private-network cases are open.</td>
+      <td>Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, <a href="https://github.com/test-kitchen/kitchen-parallels/pull/42">#42</a> completed a disposable static host-only create and SSH without a diagnostic ping. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/46">#46</a> covers a second observed Guest Tools error within the static setup deadline. A separate main run timed out before host-only DHCP supplied an IPv4 address. Automatic SSH readiness after rebuild and named private networks remain open.</td>
     </tr>
     <tr>
       <td>NET-05</td>
@@ -677,6 +677,17 @@ Automatic allocation remains open.</p>
 
 <p><a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41 TCP collision</a>
 and <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45 UDP forwarding</a></p>
+
+<h2 id="net-04-host-only-dhcp">NET-04 host-only DHCP</h2>
+
+<p>Released Test Kitchen 4.3.0 on main
+<code class="highlighter-rouge">40245f5ebaae66d5ff7f55840435c2e85b174c44</code> created a disposable
+Linux VM in the default Host-Only network with no static address. Parallels
+reported a configured IPv4 DHCP server and the guest reported carrier, but
+the interface had no global IPv4 during the observation. Kitchen exhausted
+the 65-second IPv4 deadline. A final guest-tools query failed, and teardown
+restored both the VM and NAT inventories. The available evidence does not
+identify where DHCP negotiation stopped.</p>
 
 <h2 id="net-05-explicit-bridge">NET-05 explicit bridge</h2>
 
