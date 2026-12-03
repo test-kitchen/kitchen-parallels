@@ -33,7 +33,7 @@ identify their own checkout and Kitchen version.
 | VM-11 | Gap | Verify whether guest hostname and graceful stop with a timeout can be offered reliably. |
 | NET-01 | Verified for direct Linux SSH on main | Kitchen used the saved direct IPv4 endpoint and configured user and supplied key. PTY login and noninteractive execution worked on 4.3.0. |
 | NET-02 | N/A for the current Kitchen transport | The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests. |
-| NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. A live UDP probe to the host loopback timed out with the guest responder running. The native CLI takes a source port without a bind address. Automatic allocation remains open. |
+| NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. The guest replied directly, but both Kitchen VM-ID and native guest-IPv4 rules timed out when this Mac sent to its loopback or Wi-Fi address. The native CLI takes a source port without a bind address. Automatic allocation remains open. |
 | NET-04 | Partial | Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, [#42](https://github.com/test-kitchen/kitchen-parallels/pull/42) completed a disposable static host-only create and SSH without a diagnostic ping. [#46](https://github.com/test-kitchen/kitchen-parallels/pull/46) covers a second observed Guest Tools error within the static setup deadline. Automatic SSH readiness after rebuild and the remaining private-network cases are open. |
 | NET-05 | Partial | #25 verified bridged SSH with an explicit key. [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) adds explicit host interface selection. Kitchen 4.3.0 rejected an unavailable interface before provider registration. Live success on a selected interface and matching the saved IPv4 to the guest remain open. |
 | NET-06 | Partial on main; single-adapter isolation passed with #33 and #34 | Two live imports had distinct MACs. Retry and rebuild identity are covered by IMG-07. The MAC fix has fixture coverage for multiple inherited adapters. A live two-adapter import and per-adapter routing remain open. |
@@ -383,9 +383,12 @@ On released Test Kitchen 4.3.0 and Parallels 27.1.0, the open stack rejected
 occupied TCP and UDP sockets. The UDP run then installed one rule, retried
 with the same VM and rule, and restored the original VM and NAT inventories
 on teardown. The guest needed a guest-to-host ping to reach SSH in that run.
-A host-loopback UDP probe timed out after SSH confirmed the guest responder
-was listening. Delivery via another host address remains unverified. The Parallels
-native forwarding command takes a source port without a bind address.
+A controlled follow-up got the expected payload reply directly from the
+guest. From the Parallels host, both the Kitchen VM-ID rule and a temporary
+stock Parallels rule targeting the guest IPv4 timed out at the host loopback
+and Wi-Fi addresses. Both rules were cleaned up, and the original NAT and VM
+inventories were restored. Ingress from a separate host remains unverified.
+The native forwarding command takes a source port without a bind address.
 Automatic allocation remains open.
 
 [#41 TCP collision](https://github.com/test-kitchen/kitchen-parallels/pull/41)
