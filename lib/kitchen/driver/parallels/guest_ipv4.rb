@@ -138,9 +138,9 @@ module Kitchen
               /[[:space:]]dynamic[[:space:]]/ { dynamic = 1 }
               END { exit !(found && !dynamic) }
             '; then
-              # Announce the confirmed IPv4 through traffic on the selected adapter.
+              # Prime neighbour discovery without delaying the confirmed address result.
               if [ -n "$host" ] && command -v ping >/dev/null; then
-                ping -I "$nic" -c 1 -W 1 "$host" >/dev/null 2>&1 || true
+                ping -I "$nic" -c 1 -w 1 "$host" </dev/null >/dev/null 2>&1 &
               fi
               exit 0
             fi

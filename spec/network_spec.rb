@@ -536,7 +536,12 @@ describe Kitchen::Driver::Parallels do
           echo '  Network File: /run/systemd/network/10-netplan-uplink.network'
         }
         netplan() { echo "$*"; }
-        ping() { echo "$*" > probe; return 1; }
+        ping() {
+          echo "$*" > probe
+          command sleep 2
+          echo complete > probe-finished
+          return 1
+        }
         ip() {
           [ "$elapsed" -ge 4 ] || return 1
           echo '2: eth0 inet 10.37.129.10/24 scope global eth0'
@@ -548,7 +553,14 @@ describe Kitchen::Driver::Parallels do
         "set --origin-hint 99-kitchen-static ethernets.uplink={dhcp4: false, addresses: [10.37.129.10/24]}",
         "apply",
       ], output.lines.map(&:strip)
-      assert_equal "-I eth0 -c 1 -W 1 10.37.129.2", File.read(File.join(root, "probe")).strip
+      probe = File.join(root, "probe")
+      100.times do
+        break if File.exist?(probe) && !File.empty?(probe)
+
+        sleep 0.01
+      end
+      assert_equal "-I eth0 -c 1 -w 1 10.37.129.2", File.read(probe).strip
+      refute File.exist?(File.join(root, "probe-finished"))
     end
   end
 
