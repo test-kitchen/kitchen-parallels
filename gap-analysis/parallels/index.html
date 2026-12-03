@@ -166,7 +166,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-08</td>
       <td>Partial</td>
-      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication has fixture coverage only. The HTTPS listener passed a trusted TLS handshake, but Kitchen 4.3.0 could not load the private CA.</td>
+      <td><a href="https://github.com/test-kitchen/kitchen-parallels/pull/26">WinRM #26</a> verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. The fixture reports Windows Home Single Language, so a Windows edition that can host RDP is required for the remaining RDP verification. WinRM HTTPS certificate authentication has fixture coverage only. WinRM HTTPS certificate authentication passed with <a href="https://github.com/test-kitchen/test-kitchen/pull/2176">core draft #2176</a>. Released Kitchen 4.3.0 and positive RDP verification remain open.</td>
     </tr>
     <tr>
       <td>NET-09</td>
@@ -847,9 +847,16 @@ the client certificate. On Parallels main at
 during <code class="highlighter-rouge">kitchen create</code> but stopped with <code class="highlighter-rouge">unable to get local issuer certificate</code>
 with peer verification enabled and <code class="highlighter-rouge">SSL_CERT_FILE</code> set to the temporary CA.
 The bundled HTTPClient uses its own CA bundle and Kitchen 4.3.0 does not pass
-WinRM’s <code class="highlighter-rouge">ca_trust_path</code> option. An authenticated Kitchen command remains
-unverified. The test removed the disposable VM and restored the original
-provider inventory.</p>
+WinRM’s <code class="highlighter-rouge">ca_trust_path</code> option.</p>
+
+<p>A fresh disposable copy on the same Parallels main passed <code class="highlighter-rouge">kitchen create</code>
+and an authenticated PowerShell command via <code class="highlighter-rouge">kitchen exec</code> with peer
+verification enabled and the temporary CA set through <code class="highlighter-rouge">ca_trust_path</code>.
+The run used Ruby 4.0.9 and Test Kitchen core candidate
+<code class="highlighter-rouge">05dcaaa0408bab4943641946cdc48976dea33547</code>
+(<a href="https://github.com/test-kitchen/test-kitchen/pull/2176">draft #2176</a>).
+The test removed the disposable VM and restored the original provider
+inventory. The released Kitchen path still needs the core change.</p>
 
 <h2 id="linked-clones-on-23">Linked clones on #23</h2>
 
