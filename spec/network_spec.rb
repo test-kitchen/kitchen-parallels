@@ -17,6 +17,34 @@ describe Kitchen::Driver::Parallels do
     assert_empty state
   end
 
+  it "rejects an unavailable bridge before saving instance state" do
+    driver = Kitchen::Driver::Parallels.new(box: "fixture.box", network_mode: "bridged",
+      bridge_interface: "en9", insert_key: false)
+    inventory = Minitest::Mock.new
+    inventory.expect(:call, '[{"Type":"bridged","Bound To":"en0"}]', ["prlsrvctl", "net", "list", "--json"])
+    state = {}
+
+    driver.stub(:command, inventory) do
+      error = assert_raises(Kitchen::ActionFailed) { driver.create(state) }
+      assert_match(/does not list en9/, error.message)
+    end
+
+    assert_empty state
+    inventory.verify
+  end
+
+  it "sets an explicit bridged host interface on the first adapter" do
+    driver = Kitchen::Driver::Parallels.new
+    provider = Minitest::Mock.new
+    provider.expect(:call, "", ["set", "vm", "--device-set", "net0", "--type", "bridged", "--iface", "en0"])
+
+    driver.stub(:prlctl, provider) do
+      driver.send(:configure_network, "vm", { mode: "bridged", bridge_interface: "en0" })
+    end
+
+    provider.verify
+  end
+
   it "shares the IPv4 deadline between guest setup and polling and applies Netplan once" do
     cidr = "10.37.129.10/24"
     with_network_driver({ mode: "host-only", static_ip: cidr }, network_mode: "host-only", static_ip: cidr, ip_timeout: 30) do |driver, state, vm|

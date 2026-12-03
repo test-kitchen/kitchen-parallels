@@ -11,7 +11,7 @@ module Kitchen
       private
 
       def network_configuration
-        mode, static_ip, forward = config.values_at(:network_mode, :static_ip, :port_forward)
+        mode, static_ip, forward, bridge = config.values_at(:network_mode, :static_ip, :port_forward, :bridge_interface)
         mode = "shared" if mode.nil? && !forward.nil?
         if !mode.nil? && !%w{shared host-only bridged}.include?(mode)
           raise ActionFailed, "driver.network_mode must be shared, host-only or bridged"
@@ -33,13 +33,29 @@ module Kitchen
           end
         end
 
-        { mode: mode, static_ip: static_ip, forward: forward }.compact
+        validate_bridge_interface(mode, bridge) unless bridge.nil?
+        { mode: mode, static_ip: static_ip, forward: forward, bridge_interface: bridge }.compact
+      end
+
+      def validate_bridge_interface(mode, bridge)
+        unless mode == "bridged" && bridge.is_a?(String) && bridge.match?(/\A[a-zA-Z][a-zA-Z0-9]*[0-9]\z/)
+          raise ActionFailed, "driver.bridge_interface requires bridged networking and a host interface name such as en0"
+        end
+
+        networks = JSON.parse(command("prlsrvctl", "net", "list", "--json"))
+        return if networks.any? { |entry| entry["Type"] == "bridged" && entry["Bound To"] == bridge }
+
+        raise ActionFailed, "Parallels does not list #{bridge} as a bridged host interface"
+      rescue JSON::ParserError => e
+        raise ActionFailed, "Cannot read Parallels bridged host interfaces: #{e.message}"
       end
 
       def configure_network(uuid, network)
         return unless network[:mode]
 
-        prlctl("set", uuid, "--device-set", "net0", "--type", network.fetch(:mode))
+        arguments = ["--type", network.fetch(:mode)]
+        arguments.concat(["--iface", network.fetch(:bridge_interface)]) if network[:bridge_interface]
+        prlctl("set", uuid, "--device-set", "net0", *arguments)
         return unless network[:static_ip]
 
         prlctl("set", uuid, "--device-set", "net0", "--configure", "yes", "--dhcp", "no")
