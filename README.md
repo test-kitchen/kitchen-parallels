@@ -316,7 +316,8 @@ For a TCP port forward, set `driver.port_forward` to
 `{ host_port: 22080, guest_port: 8080 }`. This selects shared networking when
 no mode is supplied. The rule can expose the guest service to systems that
 can reach the host port. Kitchen continues to use the guest IP for SSH.
-Kitchen removes its rule during destroy. UDP, multiple forwards, IPv6 static
+Kitchen rejects a host port already occupied by an IPv4 TCP listener and
+removes its own forward during destroy. UDP, multiple forwards, IPv6 static
 addresses, and bridge interface selection are outside these options. Destroy
 and recreate an instance when changing its network configuration.
 

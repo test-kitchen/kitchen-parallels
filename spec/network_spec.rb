@@ -134,6 +134,22 @@ describe Kitchen::Driver::Parallels do
     end
   end
 
+  it "refuses an occupied TCP port before adding or recording a Shared rule" do
+    TCPServer.open("127.0.0.1", 0) do |listener|
+      port = listener.addr[1]
+      forward = { host_port: port, guest_port: 22 }
+      with_network_driver({ mode: "shared", forward: forward }, port_forward: forward) do |driver, state, _|
+        driver.stub(:shared_tcp_rules, {}) do
+          driver.stub(:command, ->(*) { flunk "unexpected provider mutation" }) do
+            error = assert_raises(Kitchen::ActionFailed) { driver.send(:install_port_forward, state) }
+            assert_includes error.message, "Shared TCP host port #{port} is already in use"
+          end
+        end
+        refute state.key?(:parallels_forward_attempted)
+      end
+    end
+  end
+
   it "recovers a forward after an uncertain add and preserves foreign rules during destroy" do
     forward = { host_port: 22022, guest_port: 22 }
     with_network_driver({ mode: "shared", forward: forward }, port_forward: forward) do |driver, state, vm|
@@ -163,11 +179,16 @@ describe Kitchen::Driver::Parallels do
         end
       end
 
-      driver.stub(:command, command) do
-        assert_raises(Kitchen::ActionFailed) { driver.create(state) }
-        driver.create(state)
-        assert_equal 1, adds
-        driver.destroy(state)
+      checks = 0
+      ensure_available = ->(_) { checks += 1 }
+      driver.stub(:ensure_forward_port_available, ensure_available) do
+        driver.stub(:command, command) do
+          assert_raises(Kitchen::ActionFailed) { driver.create(state) }
+          driver.create(state)
+          assert_equal 1, adds
+          assert_equal 1, checks
+          driver.destroy(state)
+        end
       end
       assert_equal({ "foreign" => foreign }, rules)
     end
