@@ -27,7 +27,7 @@ jobs:
         run: bundle exec ruby examples/apache2/check.rb parallels ubuntu-2404-parallels 'sudo '
 
   portable:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     env:
       BUNDLE_WITHOUT: development:smoke

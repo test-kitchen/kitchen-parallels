@@ -23,13 +23,20 @@ module Kitchen
 
           now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
           static_readiness_remaining(deadline) if static_address
-          address = reported_ips(vm).find { |value| static_address ? value == static_address : usable_ipv4?(value) }
+          # Static setup has already verified the address inside this VM.
+          address = if static_address
+                      static_address if vm["status"] == "running"
+                    else
+                      reported_ips(vm).find { |value| usable_ipv4?(value) }
+                    end
           if !static_address && network[:mode] != "bridged" && now >= lease_fallback_at
             address ||= leased_ipv4(vm)
           end
           if address
-            if vms.any? { |entry| entry != vm && entry["status"] == "running" && reported_ips(entry).include?(address) }
-              raise ActionFailed, "Multiple running Parallels VMs report #{address}. Use a base image with a unique DHCP identity for each clone."
+            peers = vms.select { |entry| entry != vm && entry["status"] == "running" }
+            if peers.any? { |entry| reported_ips(entry).include?(address) } ||
+                (static_address && static_peer_uses_address?(peers, address))
+              raise ActionFailed, "Multiple running Parallels VMs use #{address}. Assign unique static addresses or DHCP identities."
             end
 
             return address
@@ -44,6 +51,21 @@ module Kitchen
 
       def reported_ips(vm)
         vm["ip_configured"].to_s.split(/[\s,]+/)
+      end
+
+      def static_peer_uses_address?(peers, address)
+        peers.any? do |peer|
+          name = peer.fetch("name")[%r{\Akitchen-([^/\\]+)-\h{8}(?:-\h{4}){3}-\h{12}\z}, 1]
+          next false unless name
+
+          state = StateFile.new(config[:kitchen_root], name).read
+          peer["uuid"] == state[:parallels_uuid] && peer["name"] == state[:parallels_name] &&
+            state.dig(:parallels_network, :static_ip)&.split("/")&.first == address
+        rescue Errno::ENOENT
+          false
+        rescue StateFileLoadError => e
+          raise ActionFailed, "Cannot check the static IPv4 of Parallels instance #{name}: #{e.message}"
+        end
       end
 
       def usable_ipv4?(value)

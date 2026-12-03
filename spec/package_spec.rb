@@ -27,12 +27,42 @@ describe "kitchen-parallels package" do
       assert_equal 0o600, File.stat(output).mode & 0o777
       Dir.mktmpdir do |destination|
         box = Kitchen::Box::LocalArchive.new(output, provider: "parallels")
-        assert_equal({ "provider" => "parallels" }, box.extract(destination) { |*args| assert system(*args) })
+        expected = { "provider" => "parallels" }
+        expected["architecture"] = "arm64" if defined?(Kitchen::Box::Package)
+        assert_equal(expected, box.extract(destination) { |*args| assert system(*args) })
         assert_path_exists Dir.glob(File.join(destination, "*.pvm", "config.pvs")).fetch(0)
       end
       assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
       refute(calls.any? { |command, id| %w{delete unregister stop start set}.include?(command) && id == state[:parallels_uuid] })
       assert_empty Dir.glob(".parallels-package-*", base: root)
+    end
+  end
+
+  it "keeps legacy publication when Parallels CPU metadata has no confirmed architecture mapping" do
+    with_package_vm(cpu_type: "unknown") do |driver, state, _, _|
+      output = driver.package(state)
+      Dir.mktmpdir do |destination|
+        box = Kitchen::Box::LocalArchive.new(output, provider: "parallels")
+        assert_equal({ "provider" => "parallels" }, box.extract(destination) { |*args| assert system(*args) })
+      end
+    end
+  end
+
+  it "rechecks source provenance after tar and withholds shared publication on change" do
+    skip "Shared packaging is unavailable on released Kitchen" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm do |driver, state, root, calls|
+      state_file = Kitchen::StateFile.new(root, "default-ubuntu")
+      archive = lambda do |*args|
+        assert system(*args)
+        state_file.write(state.merge(parallels_package_source_sha256: "b" * 64))
+      end
+      driver.stub(:command, archive) do
+        assert_match(/package source provenance/, assert_raises(Kitchen::ActionFailed) { driver.package(state) }.message)
+      end
+      assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
+      refute_path_exists File.join(root, "default-ubuntu.box")
+      assert_empty Dir.glob(".*-package-*", base: root)
     end
   end
 
@@ -163,7 +193,7 @@ describe "kitchen-parallels package" do
   end
 
   def with_package_vm(status: "stopped", complete: true, missing_extent: false, clone_failure: false,
-    metadata: nil, optical_image: nil, retain_sharing: false)
+    metadata: nil, optical_image: nil, retain_sharing: false, cpu_type: "arm")
     Dir.mktmpdir do |root|
       driver = Kitchen::Driver::Parallels.new(kitchen_root: root)
       driver.finalize_config!(Struct.new(:name, :logger).new("default-ubuntu", Logger.new(File::NULL)))
@@ -199,7 +229,7 @@ describe "kitchen-parallels package" do
               "Advanced" => { "Public SSH keys synchronization" => "off" },
               "State" => args[1] == token ? status : clone["status"],
               "Home" => bundle,
-              "Hardware" => { "hdd0" => { "image" => File.join(bundle, "disk.hdd") } },
+              "Hardware" => { "cpu" => { "type" => cpu_type, "mode" => "64" }, "hdd0" => { "image" => File.join(bundle, "disk.hdd") } },
             }
             if optical_image
               info["Hardware"]["cdrom0"] = { "image" => optical_image, "state" => "disconnected" }
