@@ -686,8 +686,13 @@ Linux VM in the default Host-Only network with no static address. Parallels
 reported a configured IPv4 DHCP server and the guest reported carrier, but
 the interface had no global IPv4 during the observation. Kitchen exhausted
 the 65-second IPv4 deadline. A final guest-tools query failed, and teardown
-restored both the VM and NAT inventories. The available evidence does not
-identify where DHCP negotiation stopped.</p>
+restored both the VM and NAT inventories. A repeat with a guest-side trace
+saw two DHCP Discovers and no Offer during a 25-second capture after a
+client renew. Kitchen again timed out without
+an IPv4 and teardown restored the original inventories. This establishes
+that the client sent discovery packets. It remains unknown whether the
+requests reached the Parallels DHCP service. A host capture on its
+Host-Only bridge requires administrator access on this Mac.</p>
 
 <h2 id="net-05-explicit-bridge">NET-05 explicit bridge</h2>
 
