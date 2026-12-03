@@ -1,0 +1,33 @@
+---
+name: Shared package integration
+
+"on":
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  shared-package:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_WITHOUT: development:smoke
+      TEST_KITCHEN_PATH: ${{ github.workspace }}/kitchen-core
+    steps:
+      - uses: actions/checkout@v7
+      # Keep the driver tests in this repository. Use the core PR for its runtime.
+      - uses: actions/checkout@v7
+        with:
+          repository: test-kitchen/test-kitchen
+          ref: 5136c1485789d9c83eb8485b68ebe026cb25e33c
+          path: kitchen-core
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: Require shared package support
+        run: >-
+          bundle exec ruby -r kitchen/box/package
+          -e 'abort unless Kitchen::Box::Package.method_defined?(:publish)'
+      - run: bundle exec rake test
