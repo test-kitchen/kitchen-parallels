@@ -141,7 +141,7 @@ identify their own checkout and Kitchen version.</p>
     <tr>
       <td>NET-03</td>
       <td>Partial</td>
-      <td>Main has live Shared TCP forwarding and cleanup. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41</a> rejected an occupied TCP socket on Kitchen 4.3.0. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45</a> rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. UDP replied directly, but both rule forms timed out from this Mac and a local Docker Linux client. Both UDP rules and the TCP control also timed out from a bridged LAN peer, although that peer reached a plain Mac UDP listener. The native CLI takes a source port without a bind address. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/47">#47</a> verified opt-in alternate TCP-port selection, stable retry after the requested port was released, and cleanup.</td>
+      <td>Native Shared TCP and UDP forwarding failed in the latest stock Parallels run. Earlier live Shared TCP forwarding and cleanup passed. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/41">#41</a> rejected an occupied TCP socket on Kitchen 4.3.0. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/45">#45</a> rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. UDP replied directly, but both rule forms timed out from this Mac and a local Docker Linux client. Both UDP rules and the TCP control also timed out from a bridged LAN peer, although that peer reached a plain Mac UDP listener. The native CLI takes a source port without a bind address. <a href="https://github.com/test-kitchen/kitchen-parallels/pull/47">#47</a> verified opt-in alternate TCP-port selection, stable retry after the requested port was released, and cleanup.</td>
     </tr>
     <tr>
       <td>NET-04</td>
@@ -658,6 +658,10 @@ the external VM with its provider identity and live state. Parallels
 supplies backend records. Core owns dispatch and presentation.</p>
 
 <h2 id="net-03-service-forwarding">NET-03 service forwarding</h2>
+
+<p>Native forwarding failed on the available Parallels host. Both protocols
+passed the direct guest controls and failed through registered Shared NAT
+rules. The independent-host result remains unverified.</p>
 
 <p>Main supports an explicit Shared TCP rule and keeps Kitchen SSH on the guest
 IPv4 address. The uncertain-add fixture confirms adoption of the exact rule
