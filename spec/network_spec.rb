@@ -38,7 +38,7 @@ describe Kitchen::Driver::Parallels do
           now += 23
         when "list"
           inventory_timeouts << timeout
-          vm["ip_configured"] = inventory_timeouts.size == 3 ? "10.37.129.10" : "10.37.129.9"
+          vm["ip_configured"] = "fe80::24"
           JSON.generate([vm])
         else
           flunk("Unexpected command: #{operation}")
@@ -52,7 +52,7 @@ describe Kitchen::Driver::Parallels do
       end
 
       assert_equal [30, 28], guest_timeouts
-      assert_equal [nil, 5, 3], inventory_timeouts
+      assert_equal [nil, 5], inventory_timeouts
       assert_equal "10.37.129.10", state[:hostname]
     end
   end
@@ -67,6 +67,32 @@ describe Kitchen::Driver::Parallels do
       error = assert_raises(Kitchen::ActionFailed) { driver.create(state) }
       assert_match(/static_ip requires/, error.message)
       assert_empty state
+    end
+  end
+
+  it "rejects a peer's saved static address when provider inventory is stale" do
+    cidr = "10.37.129.10/24"
+    with_network_driver({ mode: "host-only", static_ip: cidr }, network_mode: "host-only", static_ip: cidr) do |driver, state, vm|
+      peer_uuid = "11111111-1111-4111-8111-111111111111"
+      peer_name = "kitchen-peer-#{peer_uuid}"
+      Kitchen::StateFile.new(driver[:kitchen_root], "peer").write(
+        parallels_uuid: peer_uuid, parallels_name: peer_name,
+        parallels_network: { static_ip: "10.37.129.10/25" }
+      )
+      peer = { "uuid" => peer_uuid, "name" => peer_name, "status" => "running", "ip_configured" => "fe80::42" }
+      vm["ip_configured"] = "fe80::24"
+      command = lambda do |_, operation, *_, **_|
+        case operation
+        when "list" then JSON.generate([vm, peer])
+        when "exec" then ""
+        else flunk("Unexpected command: #{operation}")
+        end
+      end
+      driver.stub(:command, command) do
+        error = assert_raises(Kitchen::ActionFailed) { driver.create(state) }
+        assert_includes error.message, "Multiple running Parallels VMs use 10.37.129.10"
+      end
+      refute state.key?(:hostname)
     end
   end
 
