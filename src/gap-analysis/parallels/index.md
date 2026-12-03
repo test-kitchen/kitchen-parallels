@@ -35,7 +35,7 @@ identify their own checkout and Kitchen version.
 | NET-02 | N/A for the current Kitchen transport | The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests. |
 | NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. The guest replied directly, but both Kitchen VM-ID and native guest-IPv4 rules timed out when this Mac sent to its loopback or Wi-Fi address. The native CLI takes a source port without a bind address. Automatic allocation remains open. |
 | NET-04 | Partial | Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, [#42](https://github.com/test-kitchen/kitchen-parallels/pull/42) completed a disposable static host-only create and SSH without a diagnostic ping. [#46](https://github.com/test-kitchen/kitchen-parallels/pull/46) covers a second observed Guest Tools error within the static setup deadline. Automatic SSH readiness after rebuild and the remaining private-network cases are open. |
-| NET-05 | Partial | #25 verified bridged SSH with an explicit key. [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) adds explicit host interface selection. Kitchen 4.3.0 rejected an unavailable interface before provider registration. Live success on a selected interface and matching the saved IPv4 to the guest remain open. |
+| NET-05 | Verified on #44, pending merge | On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration. |
 | NET-06 | Verified for two adapters inherited from a box on main | Two concurrent imports had four distinct MACs, each matching the live guest interface. Kitchen SSH and the default route used the Shared adapter. Both guests reached each other through the separate Host-Only adapter. The fixture needed temporary management addressing and a guest boot intervention because DHCP was unavailable. Kitchen destroyed both guests and restored provider inventory. |
 | NET-07 | Generated keys and SSH proxy command verified on main | Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. Agent-only authentication remains open. The workstation SSH configuration selected its configured IdentityAgent over the disposable agent environment in the initial probe. |
 | NET-08 | Partial | [WinRM #26](https://github.com/test-kitchen/kitchen-parallels/pull/26) verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. HTTPS certificate authentication has fixture coverage only. |
@@ -393,6 +393,18 @@ Automatic allocation remains open.
 
 [#41 TCP collision](https://github.com/test-kitchen/kitchen-parallels/pull/41)
 and [#45 UDP forwarding](https://github.com/test-kitchen/kitchen-parallels/pull/45)
+
+## NET-05 explicit bridge
+
+On `03198fa561406f3cd1dd9831b50e4c1eafd20ac4`, released Test Kitchen
+4.3.0 created a disposable Linux guest on Parallels Desktop 27.1.0 with
+`bridge_interface: en8`. VM inventory reported Thunderbolt Ethernet Slot 1,
+which the Parallels network inventory mapped to that interface. The box
+used a fresh fixture key with password and keyboard-interactive
+authentication disabled. Kitchen SSH succeeded and `kitchen exec` confirmed
+the saved hostname was the guest's DHCP IPv4 address. Destroy restored the
+original VM and NAT inventories. The candidate remains in
+[#44](https://github.com/test-kitchen/kitchen-parallels/pull/44).
 
 ## NET-06 inherited adapters and NET-07 SSH proxy
 
