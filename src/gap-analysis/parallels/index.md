@@ -35,10 +35,10 @@ identify their own checkout and Kitchen version.
 | NET-02 | N/A for the current Kitchen transport | The driver deliberately uses the guest IP for Kitchen SSH. Shared forwarding for guest services belongs to NET-03. A future forwarded SSH option would need the UTM endpoint and collision tests. |
 | NET-03 | Partial | Main has live Shared TCP forwarding and cleanup. [#41](https://github.com/test-kitchen/kitchen-parallels/pull/41) rejected an occupied TCP socket on Kitchen 4.3.0. [#45](https://github.com/test-kitchen/kitchen-parallels/pull/45) rejected an occupied UDP socket, then installed one UDP rule and retained the same VM and rule on retry. Teardown restored the original inventories. UDP replied directly, but both rule forms timed out from this Mac and a local Docker Linux client. Both UDP rules and the TCP control also timed out from a bridged LAN peer, although that peer reached a plain Mac UDP listener. The native CLI takes a source port without a bind address. [#47](https://github.com/test-kitchen/kitchen-parallels/pull/47) verified opt-in alternate TCP-port selection, stable retry after the requested port was released, and cleanup. |
 | NET-04 | Partial | Static peer traffic and WAN isolation were verified using the fixes since merged in #33 and #34. On Kitchen 4.3.0, [#42](https://github.com/test-kitchen/kitchen-parallels/pull/42) completed a disposable static host-only create and SSH without a diagnostic ping. [#46](https://github.com/test-kitchen/kitchen-parallels/pull/46) covers a second observed Guest Tools error within the static setup deadline. A separate main run timed out before host-only DHCP supplied an IPv4 address. Two static guests passed SSH and peer traffic on one named private network on [#48](https://github.com/test-kitchen/kitchen-parallels/pull/48) plus [#49](https://github.com/test-kitchen/kitchen-parallels/pull/49). Guests on the default and named networks could reach their own host adapter but could not reach each other. [#50](https://github.com/test-kitchen/kitchen-parallels/pull/50) completed a static rebuild with working SSH and no manual intervention. DHCP timed out on both the default and the named Host-Only network. A stock Parallels control also saw no Offers in Host-Only or Shared mode. |
-| NET-05 | Verified on #44, pending merge | On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration. |
+| NET-05 | Verified on #44, merged to main | On released Kitchen 4.3.0 and Parallels Desktop 27.1.0, [#44](https://github.com/test-kitchen/kitchen-parallels/pull/44) selected the explicit Ethernet bridge. Parallels VM inventory matched the requested host interface, and Kitchen reached the guest using a fresh SSH key and saved the DHCP IPv4 confirmed inside the guest. Destroy restored the original inventories. An unavailable interface was rejected before provider registration. |
 | NET-06 | Verified for two adapters inherited from a box on main | Two concurrent imports had four distinct MACs, each matching the live guest interface. Kitchen SSH and the default route used the Shared adapter. Both guests reached each other through the separate Host-Only adapter. The fixture needed temporary management addressing and a guest boot intervention because DHCP was unavailable. Kitchen destroyed both guests and restored provider inventory. |
 | NET-07 | Verified for Linux SSH on Kitchen 4.3.0 | Two URL-imported guests used distinct Kitchen-generated keys and independent cleanup. On Kitchen 4.3.0, an explicit key authenticated through a command proxy that recorded the saved guest IPv4 and SSH port. An isolated Linux client authenticated directly with its disposable agent and failed with the same agent emptied. Agent forwarding was absent by default and exposed the expected fingerprint when enabled. Password, authenticated HTTP CONNECT, and SSH gateway controls also passed. |
-| NET-08 | Partial | [WinRM #26](https://github.com/test-kitchen/kitchen-parallels/pull/26) verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. A converted disposable Windows 11 Pro ARM64 guest established an authenticated RDP session with FreeRDP. WinRM HTTPS certificate authentication passed with [core PR #2176](https://github.com/test-kitchen/test-kitchen/pull/2176). The macOS RDP handoff passed with a saved-state fixture on Kitchen 4.3.0. WinRM CA support on released Kitchen remains open. |
+| NET-08 | Verified for Vagrant parity | [WinRM #26](https://github.com/test-kitchen/kitchen-parallels/pull/26) verified Negotiate on Windows 11 ARM64 via a loopback SSH tunnel, wrong-guest rejection and recovery. A disposable Windows ARM64 copy passed direct Windows OpenSSH PowerShell execution on Shared. A converted disposable Windows 11 Pro ARM64 guest established an authenticated RDP session with FreeRDP. The macOS RDP handoff passed with a saved-state fixture on Kitchen 4.3.0. Private-CA WinRM HTTPS is an optional core feature tracked in [#2176](https://github.com/test-kitchen/test-kitchen/pull/2176). |
 | NET-09 | N/A | The driver offers no remote sharing feature. |
 | NET-10 | Verified for Linux SSH on main | Kitchen 4.3.0 logged in over a PTY, transferred and ran a shell provisioner, and returned a host command failure reporting remote exit 23. |
 | GUEST-01 | Verified for the Linux shell provisioner on main | Kitchen 4.3.0 completed the shell provisioner, surfaced an intentional failure, then succeeded on retry after its trigger was removed. |
@@ -379,7 +379,7 @@ Main supports an explicit Shared TCP rule and keeps Kitchen SSH on the guest
 IPv4 address. The uncertain-add fixture confirms adoption of the exact rule
 on retry. Teardown removes the owned rule and preserves foreign entries.
 
-On released Test Kitchen 4.3.0 and Parallels 27.1.0, the open stack rejected
+On released Test Kitchen 4.3.0 and Parallels 27.1.0, the reviewed stack rejected
 occupied TCP and UDP sockets. The UDP run then installed one rule, retried
 with the same VM and rule, and restored the original VM and NAT inventories
 on teardown. The guest needed a guest-to-host ping to reach SSH in that run.
@@ -394,7 +394,7 @@ TCP port triggered selection of an alternate from the explicit range. The
 original listener still received a test message. After the requested port
 was released, a separate Kitchen create kept the same VM and rule. Teardown
 restored both inventories. An exhausted range is covered by a fixture.
-The candidate is pending merge.
+The stack landed on main at `e2c31f1eb062f6e2a44bd2aa972f4426935a387d`.
 
 [#41 TCP collision](https://github.com/test-kitchen/kitchen-parallels/pull/41)
 and [#45 UDP forwarding](https://github.com/test-kitchen/kitchen-parallels/pull/45)
@@ -562,6 +562,12 @@ inventories.
 
 ## NET-08 Windows SSH and RDP
 
+[WinRM #26](https://github.com/test-kitchen/kitchen-parallels/pull/26) verified
+Negotiate through a loopback SSH tunnel with guest host-key verification.
+Negotiate is also [Vagrant's default WinRM transport](https://developer.hashicorp.com/vagrant/docs/vagrantfile/winrm_settings).
+With the Windows SSH and RDP results below, this verifies NET-08 for Vagrant
+parity. The Negotiate path requires no custom CA.
+
 A copy-on-write copy of the dedicated stopped Windows ARM64 fixture ran
 on Parallels Desktop 27.1.0. The source and pending Windows VMs were left
 untouched. The disposable copy used a static Shared IPv4 address and an
@@ -596,6 +602,8 @@ Parallels VM inventory was restored.
 All disposable guests and the leftover
 timed-out test container were removed.
 
+### Optional private-CA WinRM HTTPS
+
 A fresh disposable Windows ARM64 copy configured a WinRM HTTPS listener and
 client certificate mapping. The fixture's SSH forwarding policy was extended
 only to guest loopback port 5986. Through that tunnel, curl validated the
@@ -614,7 +622,8 @@ The run used Ruby 4.0.9 and Test Kitchen core candidate
 `05dcaaa0408bab4943641946cdc48976dea33547`
 ([core PR #2176](https://github.com/test-kitchen/test-kitchen/pull/2176)).
 The test removed the disposable VM and restored the original provider
-inventory. The released Kitchen path still needs the core change.
+inventory. This optional HTTPS setup still needs the core change on a
+released Kitchen version.
 
 ## Linked clones on #23
 
