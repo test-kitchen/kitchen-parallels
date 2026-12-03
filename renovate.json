@@ -4,5 +4,21 @@
     "config:recommended",
     ":disableDependencyDashboard",
     "schedule:automergeEarlyMondays"
+  ],
+  "packageRules": [
+    {
+      "description": "Keep the Ruby 3.1 Minitest fallback on version 5",
+      "matchManagers": [
+        "bundler"
+      ],
+      "matchFileNames": [
+        "Gemfile"
+      ],
+      "matchPackageNames": [
+        "minitest"
+      ],
+      "matchCurrentValue": "/^~> *5[.]/",
+      "allowedVersions": "< 6.0"
+    }
   ]
 }
