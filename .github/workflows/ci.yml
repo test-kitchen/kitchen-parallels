@@ -1,0 +1,154 @@
+---
+name: CI
+
+"on":
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-unit:
+    uses: test-kitchen/.github/.github/workflows/lint-unit.yml@093e3ba04c898e6d8f769cb721ea08dda5f1612c
+    with:
+      ruby_versions: '["4.0"]'
+      bundle_without: development:smoke
+
+  smoke-config:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_WITHOUT: development:cookstyle
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - name: Check the Apache smoke suites
+        run: bundle exec ruby examples/apache2/check.rb parallels ubuntu-2404-parallels 'sudo '
+
+  portable:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    env:
+      BUNDLE_WITHOUT: development:smoke
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - name: Verify WinRM lifecycle with simulated Parallels and WinRM
+        run: bundle exec ruby -Ilib spec/winrm_spec.rb
+      - name: Load the Windows smoke configuration
+        working-directory: examples/windows
+        env:
+          BUNDLE_GEMFILE: ../../Gemfile
+          KITCHEN_PARALLELS_WINDOWS_BOX: /tmp/windows-smoke.box
+          KITCHEN_WINRM_CLIENT_CERT: /tmp/fixture.pem
+          KITCHEN_WINRM_CLIENT_KEY: /tmp/fixture-key.pem
+          KITCHEN_SMOKE_EXPECT_ARM64: '1'
+        run: bundle exec kitchen list
+
+  box-url:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_WITHOUT: development:smoke
+      TEST_KITCHEN_PATH: ${{ github.workspace }}/kitchen-core
+    steps:
+      - uses: actions/checkout@v7
+      # Keep the driver tests in this repository. Use the core PR for its runtime.
+      - uses: actions/checkout@v7
+        with:
+          repository: test-kitchen/test-kitchen
+          ref: 9420d5972d06b6e53e244ff1803c56abd1921e69
+          path: kitchen-core
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - name: Require box URL template support
+        run: >-
+          bundle exec ruby -r kitchen/box/source
+          -e 'abort unless Kitchen::Box::Source.private_method_defined?(:validate_remote_box_source)'
+      - run: bundle exec rake test
+
+  linked-clone-lifecycle:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_WITHOUT: development:smoke
+      REQUIRE_INSTANCE_LIFECYCLE: '1'
+      TEST_KITCHEN_PATH: ${{ github.workspace }}/kitchen-core
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: test-kitchen/test-kitchen
+          ref: a113db553393e80bb08b50f733a030aed786f4df
+          path: kitchen-core
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - run: bundle exec rake test
+
+  remote-box:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_WITHOUT: development:smoke
+      TEST_KITCHEN_PATH: ${{ github.workspace }}/kitchen-core
+    steps:
+      - uses: actions/checkout@v7
+      # Keep the driver tests in this repository. Use the core PR for its runtime.
+      - uses: actions/checkout@v7
+        with:
+          repository: test-kitchen/test-kitchen
+          ref: a04837e2c4aed99b12e65726b4476a98fb3539e7
+          path: kitchen-core
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - name: Require remote catalog support
+        run: >-
+          bundle exec ruby -r kitchen/box/catalog
+          -e 'abort unless Kitchen::Box::Catalog.method_defined?(:copy_archive)'
+      - run: bundle exec rake test
+
+  shared-package:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_WITHOUT: development:smoke
+      TEST_KITCHEN_PATH: ${{ github.workspace }}/kitchen-core
+    steps:
+      - uses: actions/checkout@v7
+      # Keep the driver tests in this repository. Use the core PR for its runtime.
+      - uses: actions/checkout@v7
+        with:
+          repository: test-kitchen/test-kitchen
+          ref: 5136c1485789d9c83eb8485b68ebe026cb25e33c
+          path: kitchen-core
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - name: Require shared package support
+        run: >-
+          bundle exec ruby -r kitchen/box/package
+          -e 'abort unless Kitchen::Box::Package.method_defined?(:publish)'
+      - run: bundle exec rake test
+
+  final:
+    if: ${{ always() }}
+    needs: [lint-unit, smoke-config, portable, box-url, linked-clone-lifecycle, remote-box, shared-package]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: test-kitchen/.github/.github/actions/require-ci@7a19782267ed87210a2d74995c4da64ddd517204
+        with:
+          jobs: ${{ toJSON(needs) }}
