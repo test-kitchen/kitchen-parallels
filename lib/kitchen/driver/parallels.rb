@@ -14,6 +14,7 @@ require "shellwords" unless defined?(Shellwords)
 require "time" unless defined?(Time.zone_offset)
 require "tmpdir" unless defined?(Dir.mktmpdir)
 require_relative "parallels/access"
+require_relative "parallels/export_ssh"
 require_relative "parallels/guest_ipv4"
 require_relative "parallels/package"
 require_relative "parallels/publish"
@@ -57,6 +58,7 @@ module Kitchen
 
       include ParallelsNetwork
       include ParallelsAccess
+      include ParallelsExportSsh
       include ParallelsGuestIPv4
       include ParallelsPackage
       include ParallelsPublish

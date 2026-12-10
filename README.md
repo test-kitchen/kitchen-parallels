@@ -342,13 +342,11 @@ Shut down the guest without destroying the Kitchen instance, then run
 and leaves the source VM registered and stopped. Use the resulting file as
 `driver.box` in another instance. An existing output file is preserved.
 
-Create a fresh instance from a reviewed `.box` archive that contains no
-Kitchen-injected SSH keys. Set `driver.package_source_sha256` to the SHA-256
-digest of that specific archive before creating the instance, set
-`driver.insert_key: false`, and supply your own transport credentials.
-Kitchen checks the archive against the digest during import. Inspect the
-base guest for inherited credentials before approving it. Existing instances,
-registered `source_vm` clones, and direct `.pvm` imports lack this import record.
+Create a fresh instance from a reviewed `.box` archive. Set
+`driver.package_source_sha256` to the SHA-256 digest of that exact archive
+before creating the instance. Kitchen checks the digest during import.
+Registered `source_vm` clones and direct `.pvm` imports lack this import
+record.
 
 Eject optical images completely and keep virtual hard disks inside the VM
 bundle. Kitchen removes custom host shares and disables host sharing on the
@@ -356,16 +354,19 @@ export clone.
 
 ### SSH keys in exported boxes
 
-Both local export and Cinc Boxes publication copy guest credentials present
-on the source disk. To keep SSH access in the box, use a guest account and key
-intended for its consumers. To leave a guest key out of the box, remove it
-from the guest before export.
+Both local export and Cinc Boxes publication preserve operator-installed SSH
+keys in the guest. Choose credentials intended for the box's consumers.
 
-Kitchen-generated SSH keys are for the lifetime of an instance. The intended
-export behaviour is to remove the generated public key from the export clone
-while preserving SSH access to the source. The current exporter refuses any
-instance with a record of Kitchen key injection, even if you removed the key
-manually. For now, create the instance with `driver.insert_key: false` and
+When Kitchen injected an SSH key, it boots an isolated export copy through
+Parallels, removes the recorded public key from the guest account's
+`~/.ssh/authorized_keys`, and verifies removal from that file before
+archiving. The source keeps its SSH access. The guest needs working Parallels
+Tools, and the export copy must have an empty snapshot inventory. A snapshot
+could retain a previous copy of the generated key.
+
+If Kitchen cannot establish the key history or verify removal, export fails.
+For older instances with incomplete injection records, recreate with the
+current driver or create an instance with `driver.insert_key: false` and
 supply credentials through the SSH transport.
 
 ## Publish an instance to Cinc Boxes
@@ -395,7 +396,9 @@ Parallels needs the source to be stopped for a full clone. If the instance is
 running, Kitchen shuts it down gracefully, clones it and restarts it before
 creating and uploading the archive. A stopped instance stays stopped. Kitchen
 tracks the source by its Parallels UUID and can recover its power state on a
-later publish if the process was interrupted.
+later publish if the process was interrupted. With a generated SSH key, the
+export copy briefly boots with its network adapters disabled. Kitchen
+restores the adapter settings after shutting down the export copy.
 
 Cinc Boxes makes published boxes available for download. Review the
 [SSH key behaviour](#ssh-keys-in-exported-boxes) before publishing.

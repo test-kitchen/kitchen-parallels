@@ -324,8 +324,8 @@ describe Kitchen::Driver::Parallels do
         end
       end
 
-      assert_equal original.merge(parallels_key_injected: true), state
-      assert_equal state, Kitchen::StateFile.new(root, instance.name).read
+      assert_equal original, state
+      assert_empty Kitchen::StateFile.new(root, instance.name).read
     end
   end
 

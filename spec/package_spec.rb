@@ -7,7 +7,11 @@ require "stringio" unless defined?(StringIO)
 require "kitchen/driver/parallels"
 
 describe "kitchen-parallels package" do
+  ESCAPED_KEY_OPTION = ('command="two ' + (92.chr * 2) + '" characters"').freeze
   PACKAGE_CLONE_ID = "778de327-950a-4515-a77a-9928c7322c9e".freeze
+  MANAGED_PUBLIC_KEY = Kitchen::Box::SshBootstrap::INSECURE_ED25519
+  RETAINED_SSH_LINE = "ssh-ed25519 operator-key with an unrelated ssh-ed25519 #{MANAGED_PUBLIC_KEY}".freeze
+
   it "requires an explicit Cinc Boxes URL before touching the VM" do
     with_package_vm(status: "running") do |driver, state, _, calls|
       error = assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
@@ -192,6 +196,60 @@ describe "kitchen-parallels package" do
     end
   end
 
+  it "removes only the recorded key from an isolated local export copy" do
+    with_package_vm(injected_key: true) do |driver, state, root, calls|
+      output = driver.package(state)
+      assert_equal(["start", PACKAGE_CLONE_ID], calls.find { |args| args.first == "start" })
+      assert_equal(["stop", PACKAGE_CLONE_ID], calls.find { |args| args.first == "stop" })
+      guest_key = File.join(".ssh", "authorized_keys")
+      source = Dir.glob(File.join(root, ".kitchen", "parallels-*", "source.pvm")).fetch(0)
+      assert_includes File.read(File.join(source, "guest-home", guest_key)), MANAGED_PUBLIC_KEY
+      Dir.mktmpdir do |destination|
+        Kitchen::Box::LocalArchive.new(output, provider: "parallels").extract(destination) { |*args| assert system(*args) }
+        exported = Dir.glob(File.join(destination, "*.pvm", "guest-home", guest_key)).fetch(0)
+        assert_equal "#{RETAINED_SSH_LINE}\n", File.read(exported)
+        assert_equal 0o640, File.stat(exported).mode & 0o777
+      end
+    end
+  end
+
+  it "refuses to export a generated key when the disposable copy contains snapshots" do
+    with_package_vm(injected_key: true, snapshotted_clone: true) do |driver, state, root, calls|
+      error = assert_raises(Kitchen::ActionFailed) { driver.package(state) }
+      assert_match(/export copy containing snapshots/, error.message)
+      refute(calls.any? { |args| args.first == "start" })
+      assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
+      refute_path_exists File.join(root, "default-ubuntu.box")
+    end
+  end
+
+  it "refuses to export when the guest SSH directory cannot be read" do
+    skip "Root can read protected directories" if Process.uid.zero?
+
+    with_package_vm(injected_key: true, inaccessible_ssh: true) do |driver, state, root, calls|
+      error = assert_raises(Kitchen::ActionFailed) { driver.package(state) }
+      assert_match(/Guest command failed/, error.message)
+      assert_includes calls, ["stop", PACKAGE_CLONE_ID, "--kill"]
+      refute_path_exists File.join(root, "default-ubuntu.box")
+    end
+  end
+
+  it "withholds publication and stops the disposable copy when key removal fails" do
+    skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(injected_key: true, publishing: true, scrub_failure: true) do |driver, state, root, calls|
+      requests = []
+      with_cinc_registry(requests) do
+        error = assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
+        assert_match(/Guest command failed/, error.message)
+      end
+      assert_includes calls, ["stop", PACKAGE_CLONE_ID, "--kill"]
+      assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
+      assert_equal %w{POST POST}, requests.map(&:method)
+      assert_empty Dir.glob(".kitchen/parallels-*/publish-*.box", base: root)
+    end
+  end
+
   it "keeps legacy publication when Parallels CPU metadata has no confirmed architecture mapping" do
     with_package_vm(cpu_type: "unknown") do |driver, state, _, _|
       output = driver.package(state)
@@ -347,7 +405,8 @@ describe "kitchen-parallels package" do
   end
 
   def with_package_vm(status: "stopped", complete: true, missing_extent: false, clone_failure: false,
-    metadata: nil, optical_image: nil, retain_sharing: false, cpu_type: "arm", publishing: false, interrupt_shutdown: false, log: File::NULL)
+    metadata: nil, optical_image: nil, retain_sharing: false, cpu_type: "arm", publishing: false, interrupt_shutdown: false,
+    log: File::NULL, injected_key: false, scrub_failure: false, snapshotted_clone: false, inaccessible_ssh: false)
     Dir.mktmpdir do |root|
       config = { kitchen_root: root }
       config.merge!(publish_url: "https://boxes.example", publish_box: "local/test-box", publish_version: "1.0.0") if publishing
@@ -361,11 +420,27 @@ describe "kitchen-parallels package" do
         parallels_token: token, parallels_uuid: token, parallels_name: "kitchen-source", parallels_key_injected: false,
         parallels_import: true, parallels_package_source_sha256: "a" * 64, last_action: "verify", last_action_id: SecureRandom.uuid
       }
+      if injected_key
+        state[:parallels_key_injected] = true
+        state[:parallels_injected_keys] = [{ user: "vagrant", home: "/home/vagrant", blob: MANAGED_PUBLIC_KEY }]
+      end
       Kitchen::StateFile.new(root, "default-ubuntu").write(state)
       source = { "uuid" => token, "name" => "kitchen-source", "status" => status }
       source_bundle = File.join(root, ".kitchen", "parallels-#{token}", "source.pvm")
       create_bundle(source_bundle)
+      if injected_key
+        guest_dir = File.join(source_bundle, "guest-home", ".ssh")
+        FileUtils.mkdir_p(guest_dir)
+        File.write(File.join(guest_dir, "authorized_keys"), <<~KEYS)
+          command="do something" ssh-ed25519 #{MANAGED_PUBLIC_KEY} kitchen
+          #{ESCAPED_KEY_OPTION} ssh-ed25519 #{MANAGED_PUBLIC_KEY} kitchen
+          ssh-ed25519 #{MANAGED_PUBLIC_KEY}\r
+          #{RETAINED_SSH_LINE}
+        KEYS
+        File.chmod(0o640, File.join(guest_dir, "authorized_keys"))
+      end
       clone = nil
+      adapter_enabled = true
       clone_bundle = nil
       calls = []
       cli = lambda do |*args, **_options|
@@ -391,6 +466,7 @@ describe "kitchen-parallels package" do
               "Home" => bundle,
               "Hardware" => { "cpu" => { "type" => cpu_type, "mode" => "64" }, "hdd0" => { "image" => File.join(bundle, "disk.hdd") } },
             }
+            info["Hardware"]["net0"] = { "enabled" => args[1] == token || adapter_enabled } if injected_key
             if optical_image
               info["Hardware"]["cdrom0"] = { "image" => optical_image, "state" => "disconnected" }
             end
@@ -404,6 +480,9 @@ describe "kitchen-parallels package" do
           name = args[args.index("--name") + 1]
           clone_bundle = File.join(args[args.index("--dst") + 1], "#{name}.pvm")
           create_bundle(clone_bundle, complete: complete)
+          if injected_key
+            FileUtils.cp_r(File.join(source_bundle, "guest-home"), File.join(clone_bundle, "guest-home"))
+          end
           clone = { "uuid" => PACKAGE_CLONE_ID, "name" => metadata == :renamed ? "renamed" : name, "status" => "stopped" }
           File.unlink(File.join(clone_bundle, "disk.hdd", "second.hds")) if missing_extent
           if clone_failure
@@ -411,6 +490,11 @@ describe "kitchen-parallels package" do
             raise Kitchen::ActionFailed, "Clone failed after registration"
           end
         when "start", "stop"
+          if args[1] == PACKAGE_CLONE_ID
+            refute adapter_enabled if args.first == "start"
+            clone["status"] = args.first == "start" ? "running" : "stopped"
+            next
+          end
           assert_equal token, args[1]
           if args.first == "stop" && interrupt_shutdown
             interrupt_shutdown = false
@@ -418,8 +502,32 @@ describe "kitchen-parallels package" do
           end
 
           source["status"] = args.first == "start" ? "running" : "stopped"
+        when "snapshot-list"
+          assert_equal PACKAGE_CLONE_ID, args[1]
+          snapshotted_clone ? JSON.generate("{#{SecureRandom.uuid}}" => { "state" => "stopped", "current" => true }) : ""
         when "set"
-          nil
+          if args[2] == "--device-set" && args[3] == "net0"
+            assert_equal PACKAGE_CLONE_ID, args[1]
+            adapter_enabled = args.last == "--enable"
+          end
+        when "exec"
+          assert_equal PACKAGE_CLONE_ID, args[1]
+          assert_equal "running", clone["status"]
+          raise Kitchen::ActionFailed, "Guest command failed" if scrub_failure
+
+          guest_args = Shellwords.split(args[2]).drop_while { |argument| argument != "-c" }
+          assert_equal "/home/vagrant", guest_args[3]
+          home = File.realpath(File.join(clone_bundle, "guest-home"))
+          guest_args[3] = home
+          ssh_directory = File.join(home, ".ssh")
+          File.chmod(0o400, ssh_directory) if inaccessible_ssh
+          begin
+            unless system({ "HOME" => home, "PATH" => linux_stat_path(root) }, "/bin/sh", *guest_args)
+              raise Kitchen::ActionFailed, "Guest command failed"
+            end
+          ensure
+            File.chmod(0o700, ssh_directory) if inaccessible_ssh
+          end
         when "unregister"
           clone = nil unless metadata == :still_registered
         else
@@ -428,6 +536,16 @@ describe "kitchen-parallels package" do
       end
       driver.stub(:prlctl, cli) { yield driver, state, root, calls, source }
     end
+  end
+
+  def linux_stat_path(root)
+    return ENV.fetch("PATH") unless RUBY_PLATFORM.include?("darwin")
+
+    bin = File.join(root, "linux-bin")
+    FileUtils.mkdir_p(bin)
+    File.write(File.join(bin, "stat"), "#!/bin/sh\nexec /usr/bin/stat -f %l \"$3\"\n")
+    File.chmod(0o700, File.join(bin, "stat"))
+    "#{bin}:#{ENV.fetch("PATH")}"
   end
 
   def with_cinc_registry(requests, reject_upload: false, on_upload: nil, lose_release_response: false, deny_access: false)

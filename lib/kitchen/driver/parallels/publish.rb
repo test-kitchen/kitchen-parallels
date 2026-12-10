@@ -99,7 +99,7 @@ module Kitchen
 
         if File.exist?(stage)
           if clone_uuid.nil? || !registrations.empty?
-            unregister_package_clone(source_uuid, name, File.join(stage, "#{name}.pvm"))
+            unregister_package_clone(source_uuid, name, File.join(stage, "#{name}.pvm"), stop: true)
           end
           FileUtils.remove_entry_secure(stage)
         elsif !registrations.empty?

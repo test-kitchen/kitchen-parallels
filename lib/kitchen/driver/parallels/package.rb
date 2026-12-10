@@ -14,7 +14,14 @@ module Kitchen
   module Driver
     module ParallelsPackage
       def package(state)
-        export_package(state, File.join(config[:kitchen_root], "#{instance.name}.box"))
+        output = File.join(config[:kitchen_root], "#{instance.name}.box")
+        return export_package(state, output) unless state[:parallels_injected_keys]
+
+        with_instance_lifecycle do
+          record = verify_package_source(state)[:parallels_publish_clone]
+          recover_publish_clone(state, record) if record
+          export_package(state, output)
+        end
       end
 
       private
@@ -24,7 +31,8 @@ module Kitchen
           raise ActionFailed, "Create the Kitchen instance before packaging it"
         end
 
-        verify_package_source(state)
+        persisted = verify_package_source(state)
+        keys = persisted.fetch(:parallels_injected_keys, [])
 
         raise ActionFailed, "Package already exists: #{output}" if File.exist?(output) || File.symlink?(output)
 
@@ -45,8 +53,9 @@ module Kitchen
 
         disks = package_disks(details)
         name = "kitchen-package-#{SecureRandom.uuid}"
-        if publishing
-          candidate = File.join(File.dirname(output), name)
+        tracked_clone = publishing || !keys.empty?
+        if tracked_clone
+          candidate = File.join(instance_directory(state), name)
           Dir.mkdir(candidate, 0o700)
           stage = candidate
           record_publish_clone(state, name)
@@ -54,7 +63,7 @@ module Kitchen
           stage = Dir.mktmpdir(".parallels-package-", File.dirname(output))
         end
         bundle = File.join(stage, "#{name}.pvm")
-        clone = packaging_clone(source_uuid, name, bundle, disks, publishing: publishing,
+        clone = packaging_clone(source_uuid, name, bundle, disks, tracked: tracked_clone, keys: keys,
           cleanup_failed: -> { stage = nil }) do
           if publishing && source["status"] == "running"
             with_stopped_publish_source(state) { prlctl("clone", source_uuid, "--name", name, "--dst", stage) }
@@ -64,6 +73,7 @@ module Kitchen
         end
         verify_package_source(state)
         validate_package_bundle(bundle)
+        info("Operator-installed SSH keys are preserved in this box.")
         backup = File.join(bundle, "config.pvs.backup")
         File.unlink(backup) if File.file?(backup)
         cpu = clone.dig("Hardware", "cpu")
@@ -100,7 +110,8 @@ module Kitchen
       end
 
       def verify_package_source(state)
-        persisted = refuse_package_with_injected_key(state)
+        persisted = instance_state_file.read
+        recorded_export_keys(state, persisted)
         digest = state[:parallels_package_source_sha256]
         provenance_keys = %i{parallels_token parallels_uuid parallels_name parallels_import parallels_package_source_sha256}
         if digest.is_a?(String) && digest.match?(/\A[0-9a-f]{64}\z/) && state[:parallels_import] == true &&
@@ -194,23 +205,24 @@ module Kitchen
         File.file?(path) && !File.symlink?(path) && File.size?(path)
       end
 
-      def packaging_clone(source_uuid, name, bundle, disks, publishing:, cleanup_failed:)
+      def packaging_clone(source_uuid, name, bundle, disks, tracked:, keys:, cleanup_failed:)
         yield
         clone_uuid = package_clone_uuid(source_uuid, name, bundle)
         raise ActionFailed, "Parallels did not register the package clone" unless clone_uuid
 
-        confirm_publish_clone(name, clone_uuid) if publishing
+        confirm_publish_clone(name, clone_uuid) if tracked
         details = package_vm_info(clone_uuid)
         unless package_disks(details) == disks
           raise ActionFailed, "The Parallels package clone is missing virtual hard disks"
         end
 
         scrub_package_sharing(clone_uuid, details)
+        scrub_export_keys(clone_uuid, keys, details) unless keys.empty?
         details
       ensure
         begin
-          unregister_package_clone(source_uuid, name, bundle, clone_uuid)
-          clear_publish_record(:parallels_publish_clone) if publishing
+          unregister_package_clone(source_uuid, name, bundle, clone_uuid, stop: !keys.empty?)
+          clear_publish_record(:parallels_publish_clone) if tracked
         rescue ActionFailed, SystemCallError, ArgumentError => e
           cleanup_failed.call
           raise ActionFailed, "Could not clean up the Parallels package clone #{name}. " \
@@ -218,9 +230,17 @@ module Kitchen
         end
       end
 
-      def unregister_package_clone(source_uuid, name, bundle, clone_uuid = nil)
+      def unregister_package_clone(source_uuid, name, bundle, clone_uuid = nil, stop: false)
         clone_uuid ||= package_clone_uuid(source_uuid, name, bundle)
         return unless clone_uuid
+
+        if stop
+          state = package_vm_details(clone_uuid).fetch("State")
+          unless state == "stopped"
+            prlctl("stop", clone_uuid, state == "suspended" ? "--drop-state" : "--kill")
+            package_vm_info(clone_uuid)
+          end
+        end
 
         prlctl("unregister", clone_uuid)
         if package_vm_list.any? { |vm| vm["uuid"].casecmp?(clone_uuid) || vm["name"] == name }
