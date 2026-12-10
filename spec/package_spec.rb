@@ -3,6 +3,7 @@
 
 require "minitest/autorun"
 require "minitest/mock"
+require "stringio" unless defined?(StringIO)
 require "kitchen/driver/parallels"
 
 describe "kitchen-parallels package" do
@@ -18,9 +19,15 @@ describe "kitchen-parallels package" do
   it "restores the running source before upload and reports the verified release" do
     skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
 
-    with_package_vm(status: "running", publishing: true) do |driver, state, root, calls, source|
+    log = StringIO.new
+    with_package_vm(status: "running", publishing: true, log: log) do |driver, state, root, calls, source|
       requests = []
-      with_cinc_registry(requests, on_upload: -> { calls << ["upload"] }) do
+      on_upload = lambda do
+        calls << ["upload"]
+        assert_match(%r{Uploading the Parallels box to https://boxes\.example}, log.string)
+        refute_match(/Upload accepted/, log.string)
+      end
+      with_cinc_registry(requests, on_upload: on_upload) do
         release = driver.publish(state)
         assert_equal "https://boxes.example/api/v2/vagrant/local/test-box", release
       end
@@ -31,6 +38,7 @@ describe "kitchen-parallels package" do
       assert_empty Dir.glob("*.box", base: root)
       refute Kitchen::StateFile.new(root, "default-ubuntu").read.key?(:parallels_publish_restart)
       assert_equal %w{POST POST PUT GET PUT PUT GET HEAD}, requests.map(&:method)
+      assert_match(%r{Upload accepted.*Publishing Cinc Boxes release local/test-box 1\.0\.0}, log.string)
     end
   end
 
@@ -339,13 +347,13 @@ describe "kitchen-parallels package" do
   end
 
   def with_package_vm(status: "stopped", complete: true, missing_extent: false, clone_failure: false,
-    metadata: nil, optical_image: nil, retain_sharing: false, cpu_type: "arm", publishing: false, interrupt_shutdown: false)
+    metadata: nil, optical_image: nil, retain_sharing: false, cpu_type: "arm", publishing: false, interrupt_shutdown: false, log: File::NULL)
     Dir.mktmpdir do |root|
       config = { kitchen_root: root }
       config.merge!(publish_url: "https://boxes.example", publish_box: "local/test-box", publish_version: "1.0.0") if publishing
       driver = Kitchen::Driver::Parallels.new(config)
       instance = Struct.new(:name, :logger, :transport, :state_path).new(
-        "default-ubuntu", Logger.new(File::NULL), { name: "ssh" }, File.join(root, ".kitchen", "default-ubuntu.yml")
+        "default-ubuntu", Logger.new(log), { name: "ssh" }, File.join(root, ".kitchen", "default-ubuntu.yml")
       )
       driver.finalize_config!(instance)
       token = SecureRandom.uuid
@@ -446,7 +454,9 @@ describe "kitchen-parallels package" do
              when upload
                on_upload&.call
                registry.assert_nil request["Authorization"]
-               registry.assert_equal checksum, Digest::SHA256.hexdigest(request.body_stream.read)
+               uploaded = StringIO.new
+               IO.copy_stream(request.body_stream, uploaded)
+               registry.assert_equal checksum, Digest::SHA256.hexdigest(uploaded.string)
                {}
              when "/api/v2/box/local/test-box/version/1.0.0/release"
                active = true

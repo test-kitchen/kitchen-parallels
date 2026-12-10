@@ -30,7 +30,7 @@ module Kitchen
           pending_archive = File.file?(archive)
           status = registry.prepare(resume: pending_archive)
           export_package(state, archive, publishing: true) unless pending_archive
-          release = registry.publish(archive, active: status == "active")
+          release = registry.publish(archive, active: status == "active") { |message| info(message) }
           File.unlink(archive)
           info("Published #{config[:publish_box]} #{config[:publish_version]} (parallels/arm64) to #{release}")
           release

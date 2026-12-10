@@ -52,7 +52,7 @@ module Kitchen
         raise ActionFailed, "Cinc Boxes release #{@box} #{@version} must be a draft. Choose a new version for a published release."
       end
 
-      def publish(archive, active:)
+      def publish(archive, active:, &progress)
         checksum = Digest::SHA256.file(archive).hexdigest
         return verify_release(checksum) if active
 
@@ -68,15 +68,48 @@ module Kitchen
         File.open(archive, "rb") do |file|
           put = Net::HTTP::Put.new(upload.request_uri, "Content-Type" => "application/octet-stream")
           put.content_length = file.size
-          put.body_stream = file
+          put.body_stream = UploadBody.new(file, &progress)
+          progress.call("Uploading the Parallels box to #{@origin.origin} (#{UploadBody.size_label(file.size)})")
           request(upload, put, "upload the Parallels archive")
         end
 
+        progress.call("Upload accepted. Publishing Cinc Boxes release #{@box} #{@version}")
         request_json(Net::HTTP::Put, "#{@version_path}/release", "publish the release")
         verify_release(checksum)
       end
 
       private
+
+      # Net::HTTP reads the body stream incrementally rather than buffering the box.
+      class UploadBody
+        MIB = 1024 * 1024
+
+        def self.size_label(bytes)
+          bytes < MIB ? "#{bytes} bytes" : "#{bytes / MIB} MiB"
+        end
+
+        def initialize(file, &progress)
+          @file = file
+          @progress = progress
+          @size = file.size
+          @interval = [@size / 4, 64 * MIB].max
+          @next_report = @interval
+          @read_bytes = 0
+        end
+
+        def read(*arguments)
+          data = @file.read(*arguments)
+          return unless data
+
+          @read_bytes += data.bytesize
+          if @read_bytes >= @next_report && @read_bytes < @size
+            @progress.call("Streamed #{self.class.size_label(@read_bytes)} of #{self.class.size_label(@size)}")
+            @next_report = (@read_bytes / @interval + 1) * @interval
+          end
+          data
+        end
+      end
+      private_constant :UploadBody
 
       def verify_release(checksum)
         path = "/api/v2/vagrant/#{@box}"

@@ -519,6 +519,7 @@ module Kitchen
 
       def import_box(state)
         checkpoint(state) if state.delete(:parallels_package_source_sha256)
+        info("Resolving the Parallels source box")
         source = box_source("parallels", state) { checkpoint(state) }
         validate_box_path(source)
 
@@ -526,6 +527,7 @@ module Kitchen
           raise ActionFailed, "driver.package_source_sha256 requires a .box archive"
         end
 
+        info("Importing the Parallels source box")
         directory = prepare_instance_directory(state)
         bundle = if File.directory?(source)
                    destination = File.join(directory, File.basename(source))
