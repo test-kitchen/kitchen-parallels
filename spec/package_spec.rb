@@ -7,6 +7,152 @@ require "kitchen/driver/parallels"
 
 describe "kitchen-parallels package" do
   PACKAGE_CLONE_ID = "778de327-950a-4515-a77a-9928c7322c9e".freeze
+  it "requires an explicit Cinc Boxes URL before touching the VM" do
+    with_package_vm(status: "running") do |driver, state, _, calls|
+      error = assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
+      assert_equal "Please set the publish URL for Cinc Boxes. Vagrant Cloud is no longer supported as a publishing option.", error.message
+      assert_empty calls
+    end
+  end
+
+  it "restores the running source before upload and reports the verified release" do
+    skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(status: "running", publishing: true) do |driver, state, root, calls, source|
+      requests = []
+      with_cinc_registry(requests, on_upload: -> { calls << ["upload"] }) do
+        release = driver.publish(state)
+        assert_equal "https://boxes.example/api/v2/vagrant/local/test-box", release
+      end
+      uuid = state.fetch(:parallels_uuid)
+      assert_operator(calls.index(["stop", uuid]), :<, calls.index { |args| args.first == "clone" })
+      assert_operator calls.index(["start", uuid]), :<, calls.index(["upload"])
+      assert_equal "running", source.fetch("status")
+      assert_empty Dir.glob("*.box", base: root)
+      refute Kitchen::StateFile.new(root, "default-ubuntu").read.key?(:parallels_publish_restart)
+      assert_equal %w{POST POST PUT GET PUT PUT GET HEAD}, requests.map(&:method)
+    end
+  end
+
+  it "restores the running source after a clone failure" do
+    skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(status: "running", clone_failure: true, publishing: true) do |driver, state, root, calls, source|
+      requests = []
+      with_cinc_registry(requests) do
+        assert_match(/Clone failed/, assert_raises(Kitchen::ActionFailed) { driver.publish(state) }.message)
+      end
+      assert_includes calls, ["start", state.fetch(:parallels_uuid)]
+      assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
+      assert_equal "running", source.fetch("status")
+      assert_equal %w{POST POST}, requests.map(&:method)
+      refute Kitchen::StateFile.new(root, "default-ubuntu").read.key?(:parallels_publish_restart)
+    end
+  end
+
+  it "keeps source recovery pending when an interrupted shutdown may still finish" do
+    skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(status: "running", publishing: true, interrupt_shutdown: true) do |driver, state, root, calls, source|
+      uuid = state.fetch(:parallels_uuid)
+      state_file = Kitchen::StateFile.new(root, "default-ubuntu")
+      with_cinc_registry([]) do
+        assert_match(/Shutdown interrupted/, assert_raises(Kitchen::ActionFailed) { driver.publish(state) }.message)
+      end
+      assert_equal "running", source.fetch("status")
+      assert_equal uuid, state_file.read[:parallels_publish_restart]
+
+      with_cinc_registry([], deny_access: true) do
+        assert_match(/HTTP 403/, assert_raises(Kitchen::ActionFailed) { driver.publish(state) }.message)
+      end
+      assert_equal uuid, state_file.read[:parallels_publish_restart]
+
+      source["status"] = "stopped"
+      with_cinc_registry([]) { driver.publish(state) }
+      power_calls = calls.select { |args| %w{start stop}.include?(args.first) }
+      assert_equal [["stop", uuid], ["start", uuid], ["stop", uuid], ["start", uuid]], power_calls
+      refute state_file.read.key?(:parallels_publish_restart)
+    end
+  end
+
+  it "retains the bundle when publishing cannot unregister its clone" do
+    skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(metadata: :still_registered, publishing: true) do |driver, state, root, _, _|
+      requests = []
+      with_cinc_registry(requests) do
+        error = assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
+        assert_match(/Staging retained/, error.message)
+      end
+      state_with_clone = Kitchen::StateFile.new(root, "default-ubuntu").read
+      assert_equal PACKAGE_CLONE_ID, state_with_clone.dig(:parallels_publish_clone, :uuid)
+      assert_match(/still registered/, assert_raises(Kitchen::ActionFailed) { driver.destroy(state_with_clone) }.message)
+      assert_equal 1, Dir.glob(File.join(root, ".kitchen", "parallels-*", "kitchen-package-*", "*.pvm", "config.pvs")).size
+      assert_equal %w{POST POST}, requests.map(&:method)
+    end
+  end
+
+  it "preserves a stopped source when the registry rejects the upload" do
+    skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(publishing: true) do |driver, state, _, calls, source|
+      requests = []
+      with_cinc_registry(requests, reject_upload: true) do
+        error = assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
+        assert_match(/upload the Parallels archive.*HTTP 503/, error.message)
+      end
+      refute(calls.any? { |args| %w{start stop delete}.include?(args.first) })
+      assert_equal "stopped", source.fetch("status")
+      assert_equal %w{POST POST PUT GET PUT}, requests.map(&:method)
+    end
+  end
+
+  it "reconciles an active release after losing the publish response without cloning again" do
+    skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(publishing: true) do |driver, state, root, calls, _|
+      requests = []
+      with_cinc_registry(requests, lose_release_response: true) do
+        error = assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
+        assert_match(/publish the release.*HTTP 503/, error.message)
+        assert_equal 1, Dir.glob(".kitchen/parallels-*/publish-*.box", base: root).size
+        assert_match(%r{/api/v2/vagrant/local/test-box\z}, driver.publish(state))
+      end
+      assert_equal(1, calls.count { |args| args.first == "clone" })
+      assert_empty Dir.glob(".kitchen/parallels-*/publish-*.box", base: root)
+      assert_equal %w{POST POST PUT GET PUT PUT POST POST GET HEAD}, requests.map(&:method)
+    end
+  end
+
+  it "requires a new release version after the verified revision changes" do
+    skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(publishing: true) do |driver, state, root, calls, _|
+      requests = []
+      with_cinc_registry(requests, reject_upload: true) do
+        assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
+        revision = state.merge(last_action_id: SecureRandom.uuid)
+        Kitchen::StateFile.new(root, "default-ubuntu").write(revision)
+        error = assert_raises(Kitchen::ActionFailed) { driver.publish(revision) }
+        assert_match(/different verification.*new publish version/, error.message)
+      end
+      assert_equal(1, calls.count { |args| args.first == "clone" })
+      assert_equal %w{POST POST PUT GET PUT}, requests.map(&:method)
+    end
+  end
+
+  it "rejects an unauthorised namespace before touching the VM" do
+    skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(status: "running", publishing: true) do |driver, state, _, calls, _|
+      with_cinc_registry([], deny_access: true) do
+        error = assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
+        assert_match(/prepare the box.*HTTP 403/, error.message)
+      end
+      assert_empty calls
+    end
+  end
+
   it "refuses to export an instance with Kitchen-injected SSH access" do
     Dir.mktmpdir do |root|
       driver = Kitchen::Driver::Parallels.new(kitchen_root: root)
@@ -193,14 +339,19 @@ describe "kitchen-parallels package" do
   end
 
   def with_package_vm(status: "stopped", complete: true, missing_extent: false, clone_failure: false,
-    metadata: nil, optical_image: nil, retain_sharing: false, cpu_type: "arm")
+    metadata: nil, optical_image: nil, retain_sharing: false, cpu_type: "arm", publishing: false, interrupt_shutdown: false)
     Dir.mktmpdir do |root|
-      driver = Kitchen::Driver::Parallels.new(kitchen_root: root)
-      driver.finalize_config!(Struct.new(:name, :logger).new("default-ubuntu", Logger.new(File::NULL)))
+      config = { kitchen_root: root }
+      config.merge!(publish_url: "https://boxes.example", publish_box: "local/test-box", publish_version: "1.0.0") if publishing
+      driver = Kitchen::Driver::Parallels.new(config)
+      instance = Struct.new(:name, :logger, :transport, :state_path).new(
+        "default-ubuntu", Logger.new(File::NULL), { name: "ssh" }, File.join(root, ".kitchen", "default-ubuntu.yml")
+      )
+      driver.finalize_config!(instance)
       token = SecureRandom.uuid
       state = {
         parallels_token: token, parallels_uuid: token, parallels_name: "kitchen-source", parallels_key_injected: false,
-        parallels_import: true, parallels_package_source_sha256: "a" * 64
+        parallels_import: true, parallels_package_source_sha256: "a" * 64, last_action: "verify", last_action_id: SecureRandom.uuid
       }
       Kitchen::StateFile.new(root, "default-ubuntu").write(state)
       source = { "uuid" => token, "name" => "kitchen-source", "status" => status }
@@ -209,7 +360,7 @@ describe "kitchen-parallels package" do
       clone = nil
       clone_bundle = nil
       calls = []
-      cli = lambda do |*args|
+      cli = lambda do |*args, **_options|
         calls << args
         case args.first
         when "list"
@@ -227,7 +378,8 @@ describe "kitchen-parallels package" do
               "SmartMount" => { "enabled" => false },
               "Miscellaneous Sharing" => { "Shared cloud" => "off" },
               "Advanced" => { "Public SSH keys synchronization" => "off" },
-              "State" => args[1] == token ? status : clone["status"],
+              "State" => args[1] == token ? source["status"] : clone["status"],
+              "OS" => "ubuntu",
               "Home" => bundle,
               "Hardware" => { "cpu" => { "type" => cpu_type, "mode" => "64" }, "hdd0" => { "image" => File.join(bundle, "disk.hdd") } },
             }
@@ -250,6 +402,14 @@ describe "kitchen-parallels package" do
             clone["status"] = "suspended"
             raise Kitchen::ActionFailed, "Clone failed after registration"
           end
+        when "start", "stop"
+          assert_equal token, args[1]
+          if args.first == "stop" && interrupt_shutdown
+            interrupt_shutdown = false
+            raise Kitchen::ActionFailed, "Shutdown interrupted"
+          end
+
+          source["status"] = args.first == "start" ? "running" : "stopped"
         when "set"
           nil
         when "unregister"
@@ -258,8 +418,72 @@ describe "kitchen-parallels package" do
           flunk "Unexpected Parallels command: #{args.inspect}"
         end
       end
-      driver.stub(:prlctl, cli) { yield driver, state, root, calls }
+      driver.stub(:prlctl, cli) { yield driver, state, root, calls, source }
     end
+  end
+
+  def with_cinc_registry(requests, reject_upload: false, on_upload: nil, lose_release_response: false, deny_access: false)
+    active = false
+    checksum = nil
+    origin = "https://boxes.example"
+    token = "disposable-test-token"
+    upload = "/api/v2/upload/#{"a" * 64}"
+    variant = "/api/v2/box/local/test-box/version/1.0.0/provider/parallels/arm64"
+    registry = self
+    response_for = lambda do |request|
+      requests << request
+      body = case request.path
+             when "/api/v2/box/local/test-box/versions"
+               { version: "1.0.0", status: active ? "active" : "unreleased" }
+             when variant
+               attributes = JSON.parse(request.body).fetch("provider")
+               checksum = attributes.fetch("checksum")
+               registry.assert_equal "sha256", attributes.fetch("checksum_type")
+               registry.assert_match(/\A[a-f0-9]{64}\z/, checksum)
+               {}
+             when "#{variant}/upload"
+               { upload_path: origin + upload }
+             when upload
+               on_upload&.call
+               registry.assert_nil request["Authorization"]
+               registry.assert_equal checksum, Digest::SHA256.hexdigest(request.body_stream.read)
+               {}
+             when "/api/v2/box/local/test-box/version/1.0.0/release"
+               active = true
+               {}
+             when "/api/v2/vagrant/local/test-box"
+               registry.assert_nil request["Authorization"]
+               { versions: [{ version: "1.0.0", status: "active",
+                              providers: [{ name: "parallels", architecture: "arm64", checksum_type: "sha256",
+                                            checksum: checksum, url: "#{origin}/artifacts/#{checksum}.box" }] }] }
+             else
+               {}
+             end
+      if request.path.start_with?("/api/v2/box")
+        registry.assert_equal "Bearer #{token}", request["Authorization"]
+      end
+      response = if (request.path == upload && reject_upload) || (request.path.end_with?("/release") && lose_release_response)
+                   Net::HTTPServiceUnavailable.new("1.1", "503", "Unavailable")
+                 elsif deny_access
+                   Net::HTTPForbidden.new("1.1", "403", "Forbidden")
+                 else
+                   Net::HTTPOK.new("1.1", "200", "OK")
+                 end
+      response.instance_variable_set(:@read, true)
+      response.body = JSON.generate(body)
+      response
+    end
+    client = Struct.new(:use_ssl, :verify_mode, :open_timeout, :read_timeout, :write_timeout, :max_retries).new
+    client.define_singleton_method(:request) do |request|
+      registry.assert use_ssl
+      registry.assert_equal OpenSSL::SSL::VERIFY_PEER, verify_mode
+      response_for.call(request)
+    end
+    previous = ENV["KITCHEN_CINC_BOXES_TOKEN"]
+    ENV["KITCHEN_CINC_BOXES_TOKEN"] = token
+    Net::HTTP.stub(:new, client) { yield }
+  ensure
+    ENV["KITCHEN_CINC_BOXES_TOKEN"] = previous
   end
 
   def create_bundle(bundle, complete: true)

@@ -14,37 +14,60 @@ module Kitchen
   module Driver
     module ParallelsPackage
       def package(state)
+        export_package(state, File.join(config[:kitchen_root], "#{instance.name}.box"))
+      end
+
+      private
+
+      def export_package(state, output, publishing: false)
         unless state[:parallels_token] && state[:parallels_uuid]
           raise ActionFailed, "Create the Kitchen instance before packaging it"
         end
 
         verify_package_source(state)
 
-        output = File.join(config[:kitchen_root], "#{instance.name}.box")
         raise ActionFailed, "Package already exists: #{output}" if File.exist?(output) || File.symlink?(output)
 
         source = package_vm_list.find { |vm| vm["uuid"] == state[:parallels_uuid] }
-        unless source && source["name"] == state[:parallels_name] && source["status"] == "stopped"
+        allowed_states = publishing ? %w{stopped running} : ["stopped"]
+        unless source && source["name"] == state[:parallels_name] && allowed_states.include?(source["status"])
           raise ActionFailed, "Shut down the managed Parallels VM before packaging it"
         end
 
         source_uuid = source.fetch("uuid")
-        details = package_vm_info(source_uuid)
-        unless File.dirname(File.realpath(details.fetch("Home"))) == File.realpath(instance_directory(state))
-          raise ActionFailed, "Could not confirm the Parallels VM belongs to the verified archive import"
+        details = package_vm_details(source_uuid)
+        unless details["State"] == source["status"]
+          raise ActionFailed, "Parallels VM #{source_uuid} changed power state before export"
         end
 
+        validate_publish_guest(details) if publishing
+        verify_package_home(state, details)
+
         disks = package_disks(details)
-        stage = Dir.mktmpdir(".parallels-package-", File.dirname(output))
         name = "kitchen-package-#{SecureRandom.uuid}"
+        if publishing
+          candidate = File.join(File.dirname(output), name)
+          Dir.mkdir(candidate, 0o700)
+          stage = candidate
+          record_publish_clone(state, name)
+        else
+          stage = Dir.mktmpdir(".parallels-package-", File.dirname(output))
+        end
         bundle = File.join(stage, "#{name}.pvm")
-        clone = packaging_clone(source_uuid, name, stage, bundle, disks) { stage = nil }
+        clone = packaging_clone(source_uuid, name, bundle, disks, publishing: publishing,
+          cleanup_failed: -> { stage = nil }) do
+          if publishing && source["status"] == "running"
+            with_stopped_publish_source(state) { prlctl("clone", source_uuid, "--name", name, "--dst", stage) }
+          else
+            prlctl("clone", source_uuid, "--name", name, "--dst", stage)
+          end
+        end
         verify_package_source(state)
         validate_package_bundle(bundle)
         backup = File.join(bundle, "config.pvs.backup")
         File.unlink(backup) if File.file?(backup)
         cpu = clone.dig("Hardware", "cpu")
-        if defined?(Box::Package) && cpu.is_a?(Hash) && cpu.values_at("type", "mode") == %w{arm 64}
+        if publishing || (defined?(Box::Package) && cpu.is_a?(Hash) && cpu.values_at("type", "mode") == %w{arm 64})
           publish_shared_package(output, bundle, state)
         else
           publish_legacy_package(output, bundle, stage)
@@ -58,8 +81,6 @@ module Kitchen
       ensure
         FileUtils.remove_entry_secure(stage) if stage
       end
-
-      private
 
       def publish_shared_package(output, bundle, state)
         package = Box::Package.new(output, provider: "parallels", architecture: "arm64")
@@ -84,11 +105,19 @@ module Kitchen
         provenance_keys = %i{parallels_token parallels_uuid parallels_name parallels_import parallels_package_source_sha256}
         if digest.is_a?(String) && digest.match?(/\A[0-9a-f]{64}\z/) && state[:parallels_import] == true &&
             persisted.values_at(*provenance_keys) == state.values_at(*provenance_keys)
-          return
+          return persisted
         end
 
         raise ActionFailed, "Cannot establish Parallels package source provenance. " \
           "Create a fresh instance from a reviewed .box archive with driver.package_source_sha256."
+      end
+
+      def verify_package_home(state, details)
+        unless File.dirname(File.realpath(details.fetch("Home"))) == File.realpath(instance_directory(state))
+          raise ActionFailed, "Could not confirm the Parallels VM belongs to the verified archive import"
+        end
+      rescue SystemCallError
+        raise ActionFailed, "Could not confirm the Parallels VM belongs to the verified archive import"
       end
 
       def package_vm_info(uuid)
@@ -165,11 +194,12 @@ module Kitchen
         File.file?(path) && !File.symlink?(path) && File.size?(path)
       end
 
-      def packaging_clone(source_uuid, name, stage, bundle, disks)
-        prlctl("clone", source_uuid, "--name", name, "--dst", stage)
+      def packaging_clone(source_uuid, name, bundle, disks, publishing:, cleanup_failed:)
+        yield
         clone_uuid = package_clone_uuid(source_uuid, name, bundle)
         raise ActionFailed, "Parallels did not register the package clone" unless clone_uuid
 
+        confirm_publish_clone(name, clone_uuid) if publishing
         details = package_vm_info(clone_uuid)
         unless package_disks(details) == disks
           raise ActionFailed, "The Parallels package clone is missing virtual hard disks"
@@ -179,17 +209,22 @@ module Kitchen
         details
       ensure
         begin
-          clone_uuid ||= package_clone_uuid(source_uuid, name, bundle)
-          if clone_uuid
-            prlctl("unregister", clone_uuid)
-            if package_vm_list.any? { |vm| vm["uuid"].casecmp?(clone_uuid) || vm["name"] == name }
-              raise ActionFailed, "The package clone is still registered"
-            end
-          end
+          unregister_package_clone(source_uuid, name, bundle, clone_uuid)
+          clear_publish_record(:parallels_publish_clone) if publishing
         rescue ActionFailed, SystemCallError, ArgumentError => e
-          yield
+          cleanup_failed.call
           raise ActionFailed, "Could not clean up the Parallels package clone #{name}. " \
-            "Staging retained at #{stage}: #{e.message}"
+            "Staging retained at #{File.dirname(bundle)}: #{e.message}"
+        end
+      end
+
+      def unregister_package_clone(source_uuid, name, bundle, clone_uuid = nil)
+        clone_uuid ||= package_clone_uuid(source_uuid, name, bundle)
+        return unless clone_uuid
+
+        prlctl("unregister", clone_uuid)
+        if package_vm_list.any? { |vm| vm["uuid"].casecmp?(clone_uuid) || vm["name"] == name }
+          raise ActionFailed, "The package clone is still registered"
         end
       end
 

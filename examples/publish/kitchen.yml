@@ -1,0 +1,44 @@
+---
+driver:
+  name: parallels
+  insert_key: false
+  <% if ENV["KITCHEN_DEMO_BOX_PATH"] %>
+  box: <%= ENV.fetch("KITCHEN_DEMO_BOX_PATH").inspect %>
+  <% else %>
+  box:
+    name: <%= ENV.fetch("KITCHEN_DEMO_BOX_NAME", "local/parallels-publish-smoke").inspect %>
+    version: <%= ENV.fetch("KITCHEN_DEMO_BOX_VERSION", "1.0.0").inspect %>
+  box_registry: <%= ENV.fetch("KITCHEN_DEMO_PUBLISH_URL").inspect %>
+  <% end %>
+  box_cache: <%= File.expand_path(".kitchen/box-cache", __dir__).inspect %>
+  <% if ENV["KITCHEN_DEMO_SOURCE_SHA256"] %>
+  package_source_sha256: <%= ENV.fetch("KITCHEN_DEMO_SOURCE_SHA256").inspect %>
+  <% end %>
+  <% if ENV["KITCHEN_DEMO_PUBLISH_URL"] %>
+  publish_url: <%= ENV.fetch("KITCHEN_DEMO_PUBLISH_URL").inspect %>
+  <% end %>
+  publish_box: <%= ENV.fetch("KITCHEN_DEMO_BOX_NAME", "local/parallels-publish-smoke").inspect %>
+  publish_version: <%= ENV.fetch("KITCHEN_DEMO_BOX_VERSION", "1.0.0").inspect %>
+  <% if ENV["KITCHEN_DEMO_CA_FILE"] %>
+  box_download_ca_file: <%= ENV.fetch("KITCHEN_DEMO_CA_FILE").inspect %>
+  <% end %>
+
+transport:
+  name: ssh
+  username: <%= ENV.fetch("KITCHEN_DEMO_SSH_USER", "vagrant").inspect %>
+  ssh_key: <%= ENV.fetch("KITCHEN_DEMO_SSH_KEY").inspect %>
+
+provisioner:
+  name: shell
+  command: "echo cinc-publish-smoke > /var/tmp/kitchen-publish-marker"
+
+verifier:
+  name: shell
+  remote_exec: true
+  command: "grep -Fx cinc-publish-smoke /var/tmp/kitchen-publish-marker"
+
+platforms:
+  - name: ubuntu-arm64
+
+suites:
+  - name: publish

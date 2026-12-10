@@ -354,6 +354,47 @@ The package retains guest files and credentials you add. Eject optical
 images completely and keep virtual hard disks inside the VM bundle.
 Kitchen removes custom host shares and disables host sharing on the export clone.
 
+## Publish an instance to Cinc Boxes
+
+With Test Kitchen 5, run `kitchen verify INSTANCE` and then
+`kitchen publish INSTANCE`. Use a Linux ARM64 guest on Apple Silicon with
+SSH. Use the same reviewed archive and SSH setup described under
+[Package a stopped instance](#package-a-stopped-instance).
+
+Set the publish destination and exact release version in the driver configuration.
+
+```yaml
+driver:
+  name: parallels
+  publish_url: https://boxes.example.org
+  publish_box: team/ubuntu-24.04
+  publish_version: "1.2.0"
+```
+
+Set `KITCHEN_CINC_BOXES_TOKEN` in the environment to a publishing token for
+the target namespace. Kitchen requires HTTPS with a verified certificate for
+publication. Set the destination before running `kitchen build INSTANCE`, which
+recreates and verifies the instance, publishes the box, and destroys the
+instance after successful publication.
+
+Parallels needs the source to be stopped for a full clone. If the instance is
+running, Kitchen shuts it down gracefully, clones it and restarts it before
+creating and uploading the archive. A stopped instance stays stopped. Kitchen
+tracks the source by its Parallels UUID and can recover its power state on a
+later publish if the process was interrupted.
+
+Cinc Boxes makes published boxes available for download. The box contains the
+guest files and credentials present on the source. Prepare the guest for
+distribution before publishing. If the upload or release check fails, retry
+with the same destination, box and version to reuse the archive held in the
+instance directory. Keep the same verified instance for that retry. Use a new
+release version after verifying a new revision.
+
+Use the published box name and version with `driver.box_registry` pointing to
+the registry origin and `driver.box` specifying the name and version. The
+[smoke example](examples/publish/README.md) shows the local export and registry
+round trips.
+
 ## Shared folders and disks
 
 Add the options under the global driver to share them across platforms, or

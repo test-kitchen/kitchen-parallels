@@ -16,6 +16,7 @@ require "tmpdir" unless defined?(Dir.mktmpdir)
 require_relative "parallels/access"
 require_relative "parallels/guest_ipv4"
 require_relative "parallels/package"
+require_relative "parallels/publish"
 require_relative "parallels/volumes"
 require_relative "parallels/network"
 
@@ -29,6 +30,9 @@ module Kitchen
       default_config :source_vm
       default_config :source_snapshot
       default_config :package_source_sha256
+      default_config :publish_url
+      default_config :publish_box
+      default_config :publish_version
       default_config :box
       default_config :box_manifest
       default_config :box_cache
@@ -55,6 +59,7 @@ module Kitchen
       include ParallelsAccess
       include ParallelsGuestIPv4
       include ParallelsPackage
+      include ParallelsPublish
       include ParallelsVolumes
       include Box::Source
 
@@ -127,6 +132,7 @@ module Kitchen
         raise ActionFailed, linked_clone_core_error if state[:parallels_snapshot] && !lifecycle_hook_available?
         return unless state[:parallels_token]
 
+        recover_publish_clone(state, state[:parallels_publish_clone]) if state[:parallels_publish_clone]
         remove_port_forward(state)
         vm = find_vm(state)
         if vm
