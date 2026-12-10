@@ -350,9 +350,23 @@ Kitchen checks the archive against the digest during import. Inspect the
 base guest for inherited credentials before approving it. Existing instances,
 registered `source_vm` clones, and direct `.pvm` imports lack this import record.
 
-The package retains guest files and credentials you add. Eject optical
-images completely and keep virtual hard disks inside the VM bundle.
-Kitchen removes custom host shares and disables host sharing on the export clone.
+Eject optical images completely and keep virtual hard disks inside the VM
+bundle. Kitchen removes custom host shares and disables host sharing on the
+export clone.
+
+### SSH keys in exported boxes
+
+Both local export and Cinc Boxes publication copy guest credentials present
+on the source disk. To keep SSH access in the box, use a guest account and key
+intended for its consumers. To leave a guest key out of the box, remove it
+from the guest before export.
+
+Kitchen-generated SSH keys are for the lifetime of an instance. The intended
+export behaviour is to remove the generated public key from the export clone
+while preserving SSH access to the source. The current exporter refuses any
+instance with a record of Kitchen key injection, even if you removed the key
+manually. For now, create the instance with `driver.insert_key: false` and
+supply credentials through the SSH transport.
 
 ## Publish an instance to Cinc Boxes
 
@@ -383,12 +397,13 @@ creating and uploading the archive. A stopped instance stays stopped. Kitchen
 tracks the source by its Parallels UUID and can recover its power state on a
 later publish if the process was interrupted.
 
-Cinc Boxes makes published boxes available for download. The box contains the
-guest files and credentials present on the source. Prepare the guest for
-distribution before publishing. If the upload or release check fails, retry
-with the same destination, box and version to reuse the archive held in the
-instance directory. Keep the same verified instance for that retry. Use a new
-release version after verifying a new revision.
+Cinc Boxes makes published boxes available for download. Review the
+[SSH key behaviour](#ssh-keys-in-exported-boxes) before publishing.
+
+If the upload or release check fails, retry with the same destination, box and
+version to reuse the archive held in the instance directory. Keep the same
+verified instance for that retry. Use a new release version after verifying a
+new revision.
 
 Use the published box name and version with `driver.box_registry` pointing to
 the registry origin and `driver.box` specifying the name and version. The
