@@ -1,0 +1,182 @@
+# Copyright 2026 Dan Webb
+# SPDX-License-Identifier: Apache-2.0
+
+require "digest" unless defined?(Digest)
+require "net/http" unless defined?(Net::HTTP)
+require "openssl" unless defined?(OpenSSL)
+require "uri" unless defined?(URI)
+
+module Kitchen
+  module Driver
+    class CincBoxes
+      BOX_NAME = %r{\A[a-z0-9][a-z0-9._-]{0,79}/[a-z0-9][a-z0-9._-]{0,79}\z}
+      VERSION = /\A\d{1,9}\.\d{1,9}\.\d{1,9}\z/
+
+      def initialize(url:, box:, version:, token:)
+        if url.nil? || url.to_s.strip.empty?
+          raise ActionFailed, "Please set the publish URL for Cinc Boxes. Vagrant Cloud is no longer supported as a publishing option."
+        end
+
+        @origin = secure_url(url)
+        unless ["", "/"].include?(@origin.path) && @origin.query.nil?
+          raise ActionFailed, "Set the Cinc Boxes publish URL to the HTTPS registry origin"
+        end
+
+        unless BOX_NAME.match?(box.to_s) && VERSION.match?(version.to_s)
+          raise ActionFailed, "Set driver.publish_box to a namespace/box name and driver.publish_version to an exact numeric version"
+        end
+        unless token.is_a?(String) && token.match?(/\A[!-~]{1,512}\z/)
+          raise ActionFailed, "Set KITCHEN_CINC_BOXES_TOKEN to a Cinc Boxes publishing token for the target namespace"
+        end
+
+        @box = box.to_s
+        @version = version.to_s
+        @token = token
+        @box_path = "/api/v2/box/#{box}"
+        @version_path = "#{@box_path}/version/#{version}"
+      end
+
+      def release_key
+        Digest::SHA256.hexdigest([@origin.origin, @box, @version].join("\0"))
+      end
+
+      def prepare(resume:)
+        namespace, name = @box.split("/")
+        request_json(Net::HTTP::Post, "/api/v2/boxes", "prepare the box", body: { box: { username: namespace, name: name } })
+        release = request_json(Net::HTTP::Post, "#{@box_path}/versions", "prepare the release", body: { version: { version: @version } })
+        status = release["status"]
+        if release["version"] == @version && (status == "unreleased" || (resume && status == "active"))
+          return status
+        end
+
+        raise ActionFailed, "Cinc Boxes release #{@box} #{@version} must be a draft. Choose a new version for a published release."
+      end
+
+      def publish(archive, active:, &progress)
+        checksum = Digest::SHA256.file(archive).hexdigest
+        return verify_release(checksum) if active
+
+        provider = "#{@version_path}/provider/parallels/arm64"
+        request_json(Net::HTTP::Put, provider, "declare the Parallels variant",
+          body: { provider: { architecture: "arm64", checksum_type: "sha256", checksum: checksum } })
+        link = request_json(Net::HTTP::Get, "#{provider}/upload", "request an upload URL")
+        upload = secure_url(link["upload_path"])
+        unless same_origin?(upload) && upload.path.match?(%r{\A/api/v2/upload/[a-f0-9]{64}\z}) && upload.query.nil?
+          raise ActionFailed, "Cinc Boxes returned an upload URL outside the configured registry"
+        end
+
+        File.open(archive, "rb") do |file|
+          put = Net::HTTP::Put.new(upload.request_uri, "Content-Type" => "application/octet-stream")
+          put.content_length = file.size
+          put.body_stream = UploadBody.new(file, &progress)
+          progress.call("Uploading the Parallels box to #{@origin.origin} (#{UploadBody.size_label(file.size)})")
+          request(upload, put, "upload the Parallels archive")
+        end
+
+        progress.call("Upload accepted. Publishing Cinc Boxes release #{@box} #{@version}")
+        request_json(Net::HTTP::Put, "#{@version_path}/release", "publish the release")
+        verify_release(checksum)
+      end
+
+      private
+
+      # Net::HTTP reads the body stream incrementally rather than buffering the box.
+      class UploadBody
+        MIB = 1024 * 1024
+
+        def self.size_label(bytes)
+          bytes < MIB ? "#{bytes} bytes" : "#{bytes / MIB} MiB"
+        end
+
+        def initialize(file, &progress)
+          @file = file
+          @progress = progress
+          @size = file.size
+          @interval = [@size / 4, 64 * MIB].max
+          @next_report = @interval
+          @read_bytes = 0
+        end
+
+        def read(*arguments)
+          data = @file.read(*arguments)
+          return unless data
+
+          @read_bytes += data.bytesize
+          if @read_bytes >= @next_report && @read_bytes < @size
+            @progress.call("Streamed #{self.class.size_label(@read_bytes)} of #{self.class.size_label(@size)}")
+            @next_report = (@read_bytes / @interval + 1) * @interval
+          end
+          data
+        end
+      end
+      private_constant :UploadBody
+
+      def verify_release(checksum)
+        path = "/api/v2/vagrant/#{@box}"
+        metadata = request_json(Net::HTTP::Get, path, "read the published release", authenticate: false)
+        release = Array(metadata["versions"]).find do |entry|
+          entry.is_a?(Hash) && entry["version"] == @version && entry["status"] == "active"
+        end
+        variant = Array(release&.fetch("providers", nil)).find do |entry|
+          entry.is_a?(Hash) && entry.values_at("name", "architecture", "checksum_type", "checksum") == ["parallels", "arm64", "sha256", checksum]
+        end
+        raise ActionFailed, "Cinc Boxes did not expose the published Parallels variant and SHA-256" unless variant
+
+        download = secure_url(variant["url"])
+        unless same_origin?(download)
+          raise ActionFailed, "Cinc Boxes returned an archive URL outside the configured registry"
+        end
+
+        request(download, Net::HTTP::Head.new(download.request_uri), "check the published archive")
+        URI.join(@origin, path).to_s
+      end
+
+      def request_json(method, path, description, body: nil, authenticate: true)
+        url = URI.join(@origin, path)
+        message = method.new(url.request_uri, "Accept" => "application/json")
+        message["Authorization"] = "Bearer #{@token}" if authenticate
+        if body
+          message["Content-Type"] = "application/json"
+          message.body = JSON.generate(body)
+        end
+        value = JSON.parse(request(url, message, description).body.to_s)
+        return value if value.is_a?(Hash)
+
+        raise ActionFailed, "Cinc Boxes returned invalid JSON while attempting to #{description}"
+      rescue JSON::ParserError
+        raise ActionFailed, "Cinc Boxes returned invalid JSON while attempting to #{description}"
+      end
+
+      def request(url, message, description)
+        http = Net::HTTP.new(url.host, url.port)
+        http.use_ssl = true
+        http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+        http.open_timeout = 15
+        http.read_timeout = 120
+        http.write_timeout = 120
+        http.max_retries = 0
+        response = http.request(message)
+        return response if response.is_a?(Net::HTTPSuccess)
+
+        raise ActionFailed, "Cinc Boxes could not #{description} (HTTP #{response.code})"
+      rescue OpenSSL::SSL::SSLError
+        raise ActionFailed, "Cinc Boxes TLS verification failed while attempting to #{description}"
+      rescue IOError, SystemCallError, SocketError, Timeout::Error, Net::HTTPBadResponse
+        raise ActionFailed, "Cinc Boxes connection failed while attempting to #{description}"
+      end
+
+      def same_origin?(url)
+        url.hostname.casecmp?(@origin.hostname) && url.port == @origin.port
+      end
+
+      def secure_url(value)
+        url = URI.parse(value.to_s)
+        return url if url.is_a?(URI::HTTPS) && url.host && url.userinfo.nil? && url.fragment.nil?
+
+        raise ActionFailed, "Cinc Boxes requires an HTTPS URL without embedded credentials or fragments"
+      rescue URI::InvalidURIError
+        raise ActionFailed, "Cinc Boxes requires a valid HTTPS URL"
+      end
+    end
+  end
+end

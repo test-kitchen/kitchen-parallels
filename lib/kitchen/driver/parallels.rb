@@ -14,8 +14,10 @@ require "shellwords" unless defined?(Shellwords)
 require "time" unless defined?(Time.zone_offset)
 require "tmpdir" unless defined?(Dir.mktmpdir)
 require_relative "parallels/access"
+require_relative "parallels/export_ssh"
 require_relative "parallels/guest_ipv4"
 require_relative "parallels/package"
+require_relative "parallels/publish"
 require_relative "parallels/volumes"
 require_relative "parallels/network"
 
@@ -29,6 +31,9 @@ module Kitchen
       default_config :source_vm
       default_config :source_snapshot
       default_config :package_source_sha256
+      default_config :publish_url
+      default_config :publish_box
+      default_config :publish_version
       default_config :box
       default_config :box_manifest
       default_config :box_cache
@@ -53,8 +58,10 @@ module Kitchen
 
       include ParallelsNetwork
       include ParallelsAccess
+      include ParallelsExportSsh
       include ParallelsGuestIPv4
       include ParallelsPackage
+      include ParallelsPublish
       include ParallelsVolumes
       include Box::Source
 
@@ -127,6 +134,7 @@ module Kitchen
         raise ActionFailed, linked_clone_core_error if state[:parallels_snapshot] && !lifecycle_hook_available?
         return unless state[:parallels_token]
 
+        recover_publish_clone(state, state[:parallels_publish_clone]) if state[:parallels_publish_clone]
         remove_port_forward(state)
         vm = find_vm(state)
         if vm
@@ -513,6 +521,7 @@ module Kitchen
 
       def import_box(state)
         checkpoint(state) if state.delete(:parallels_package_source_sha256)
+        info("Resolving the Parallels source box")
         source = box_source("parallels", state) { checkpoint(state) }
         validate_box_path(source)
 
@@ -520,6 +529,7 @@ module Kitchen
           raise ActionFailed, "driver.package_source_sha256 requires a .box archive"
         end
 
+        info("Importing the Parallels source box")
         directory = prepare_instance_directory(state)
         bundle = if File.directory?(source)
                    destination = File.join(directory, File.basename(source))
