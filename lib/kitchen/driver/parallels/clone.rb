@@ -5,7 +5,8 @@ module Kitchen
   module Driver
     module ParallelsExport
       class Clone
-        def initialize(store:, run:, directory:, inventory:, portable:, keys:, source:)
+        def initialize(root:, store:, run:, directory:, inventory:, portable:, keys:, source:)
+          @root = root
           @store = store
           @run = run
           @directory = directory
@@ -33,6 +34,7 @@ module Kitchen
           yield bundle, stage, clone
         ensure
           if @removable
+            Archive.recover_copy(stage, @root)
             FileUtils.remove_entry_secure(stage)
             clear_publish_record(:parallels_publish_clone)
           end
@@ -84,6 +86,7 @@ module Kitchen
             if clone_uuid.nil? || !registrations.empty?
               unregister_package_clone(source_uuid, name, File.join(stage, "#{name}.pvm"), clone_uuid)
             end
+            Archive.recover_copy(stage, @root)
             FileUtils.remove_entry_secure(stage)
           elsif !registrations.empty?
             raise ActionFailed, "The interrupted Parallels publication clone is registered but its staging directory is missing"

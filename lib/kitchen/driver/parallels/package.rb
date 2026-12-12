@@ -56,7 +56,7 @@ module Kitchen
       end
 
       def export_clone
-        ParallelsExport::Clone.new(store: export_store, run: method(:prlctl), directory: method(:instance_directory),
+        ParallelsExport::Clone.new(root: config[:kitchen_root], store: export_store, run: method(:prlctl), directory: method(:instance_directory),
           inventory: export_inventory, portable: export_portable, keys: export_keys, source: export_source)
       end
 

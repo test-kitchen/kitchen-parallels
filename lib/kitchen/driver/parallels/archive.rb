@@ -1,8 +1,6 @@
 # Copyright 2026 Dan Webb
 # SPDX-License-Identifier: Apache-2.0
 
-require "tempfile" unless defined?(Tempfile)
-
 module Kitchen
   module Driver
     module ParallelsExport
@@ -31,17 +29,36 @@ module Kitchen
           link_archive(archive, output)
         end
 
+        def self.recover_copy(stage, root)
+          receipt = File.join(stage, "copy.json")
+          return unless File.file?(receipt) && !File.symlink?(receipt)
+
+          copy = File.join(root, ".#{File.basename(stage)}.partial")
+          return unless File.exist?(copy) || File.symlink?(copy)
+
+          stat = File.lstat(copy)
+          unless stat.file? && [stat.dev, stat.ino] == JSON.parse(File.read(receipt))
+            raise ActionFailed, "Cannot verify ownership of interrupted archive copy"
+          end
+
+          File.unlink(copy)
+        end
+
         private
 
         def link_archive(archive, output)
           @verify.call
           File.link(archive, output)
         rescue Errno::EXDEV
-          Tempfile.create(".parallels-box-", File.dirname(output)) do |copy|
+          stage = File.dirname(archive)
+          root = File.dirname(output)
+          path = File.join(root, ".#{File.basename(stage)}.partial")
+          File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0o600) do |copy|
+            File.write(File.join(stage, "copy.json"), JSON.generate([copy.stat.dev, copy.stat.ino]))
             IO.copy_stream(archive, copy)
             copy.flush
             @verify.call
-            File.link(copy.path, output)
+            File.link(path, output)
           end
         end
       end

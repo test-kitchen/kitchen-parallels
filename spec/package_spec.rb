@@ -366,6 +366,7 @@ describe "kitchen-parallels package" do
       end
       File.stub(:link, crossing) do
         assert_equal 0o600, File.stat(driver.package(state)).mode & 0o777
+        assert_empty Dir.glob("#{root}/.kitchen-package-*.partial")
       end
     end
   end
