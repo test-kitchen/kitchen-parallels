@@ -42,7 +42,7 @@ describe "kitchen-parallels package" do
       assert_equal "running", source.fetch("status")
       assert_empty Dir.glob("*.box", base: root)
       refute Kitchen::StateFile.new(root, "default-ubuntu").read.key?(:parallels_publish_restart)
-      assert_equal %w{POST POST PUT GET PUT PUT GET} + [defined?(Kitchen::Box::Registry) ? "GET" : "HEAD"], requests.map(&:method)
+      assert_equal %w{POST POST PUT GET PUT PUT GET GET}, requests.map(&:method)
       assert_match(%r{Upload accepted.*Publishing Cinc Boxes release local/test-box 1\.0\.0}, log.string)
     end
   end
@@ -181,12 +181,12 @@ describe "kitchen-parallels package" do
       end
       assert_equal(1, calls.count { |args| args.first == "clone" })
       assert_empty Dir.glob(".kitchen/parallels-*/publish-*.box", base: root)
-      assert_equal %w{POST POST PUT GET PUT PUT POST POST GET} + [defined?(Kitchen::Box::Registry) ? "GET" : "HEAD"], requests.map(&:method)
+      assert_equal %w{POST POST PUT GET PUT PUT POST POST GET GET}, requests.map(&:method)
     end
   end
 
   it "retains the archive if the consumer downloads different bytes" do
-    skip unless defined?(Kitchen::Box::Registry)
+    skip unless defined?(Kitchen::Box::Package)
 
     with_package_vm(publishing: true) do |driver, state, root|
       with_cinc_registry([], corrupt: true) do
@@ -353,6 +353,20 @@ describe "kitchen-parallels package" do
       assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
       assert_equal %w{POST POST}, requests.map(&:method)
       assert_empty Dir.glob(".kitchen/parallels-*/publish-*.box", base: root)
+    end
+  end
+
+  it "publishes privately when the VM directory is on another volume" do
+    with_package_vm(cpu_type: "unknown") do |driver, state, root|
+      link = File.method(:link)
+      crossing = lambda do |from, to|
+        raise Errno::EXDEV if from.include?(".kitchen/") && File.dirname(to) == root
+
+        link.call(from, to)
+      end
+      File.stub(:link, crossing) do
+        assert_equal 0o600, File.stat(driver.package(state)).mode & 0o777
+      end
     end
   end
 
@@ -734,10 +748,15 @@ describe "kitchen-parallels package" do
       response
     end
     client = Struct.new(:use_ssl, :verify_mode, :open_timeout, :read_timeout, :write_timeout, :max_retries).new
-    client.define_singleton_method(:request) do |request|
+    client.define_singleton_method(:request) do |request, &block|
       registry.assert use_ssl
       registry.assert_equal OpenSSL::SSL::VERIFY_PEER, verify_mode
-      response_for.call(request)
+      response = response_for.call(request)
+      if block
+        response.define_singleton_method(:read_body) { |&writer| writer.call(corrupt ? "broken" : archive_data) }
+        block.call(response)
+      end
+      response
     end
     client.define_singleton_method(:use_ssl?) { use_ssl }
     client.define_singleton_method(:request_get) do |path, headers, &block|

@@ -1,6 +1,8 @@
 # Copyright 2026 Dan Webb
 # SPDX-License-Identifier: Apache-2.0
 
+require "tempfile"
+
 module Kitchen
   module Driver
     module ParallelsExport
@@ -18,8 +20,7 @@ module Kitchen
             File.rename(bundle, File.join(payload, name))
             [name]
           end
-          @verify.call
-          File.link(staged, output)
+          link_archive(staged, output)
         end
 
         def publish_legacy_package(output, bundle, stage)
@@ -27,8 +28,21 @@ module Kitchen
           archive = File.join(stage, "package.box")
           @runner.call("/usr/bin/tar", "-cf", archive, "-C", stage, "metadata.json", File.basename(bundle))
           File.chmod(0o600, archive)
+          link_archive(archive, output)
+        end
+
+        private
+
+        def link_archive(archive, output)
           @verify.call
           File.link(archive, output)
+        rescue Errno::EXDEV
+          Tempfile.create(".parallels-box-", File.dirname(output)) do |copy|
+            IO.copy_stream(archive, copy)
+            copy.flush
+            @verify.call
+            File.link(copy.path, output)
+          end
         end
       end
     end

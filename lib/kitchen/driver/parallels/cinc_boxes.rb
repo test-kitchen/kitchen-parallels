@@ -99,7 +99,7 @@ module Kitchen
         end
         raise ActionFailed, "Cinc Boxes did not expose the published Parallels variant and SHA-256" unless variant
 
-        check_download(variant["url"], path, bytes)
+        check_download(variant["url"], path, bytes, checksum)
       rescue UserError => e
         raise ActionFailed, "Cannot resolve published Parallels box: #{e.message}"
       end
@@ -123,15 +123,27 @@ module Kitchen
         URI.join(@origin, "/api/v1/box/#{@box}").to_s
       end
 
-      def check_download(url, path, bytes)
+      def check_download(url, path, bytes, checksum)
         download = secure_url(url)
         unless same_origin?(download)
           raise ActionFailed, "Cinc Boxes returned an archive URL outside the configured registry"
         end
 
-        response = request(download, Net::HTTP::Head.new(download.request_uri), "check the published archive")
-        unless response.code == "200" && (!response.content_length || response.content_length == bytes)
-          raise ActionFailed, "Unexpected published archive response"
+        digest = Digest::SHA256.new
+        remaining = bytes
+        get = Net::HTTP::Get.new(download.request_uri, "Accept-Encoding" => "identity")
+        request(download, get, "download the published archive") do |response|
+          raise ActionFailed, "Unexpected published archive response" unless response.code == "200"
+
+          response.read_body do |chunk|
+            remaining -= chunk.bytesize
+            raise ActionFailed, "Oversized Parallels archive" if remaining < 0
+
+            digest.update(chunk)
+          end
+        end
+        unless remaining == 0 && digest.hexdigest == checksum
+          raise ActionFailed, "Downloaded Parallels box differs from the verified export"
         end
 
         URI.join(@origin, path).to_s
@@ -153,7 +165,7 @@ module Kitchen
         raise ActionFailed, "Cinc Boxes returned invalid JSON while attempting to #{description}"
       end
 
-      def request(url, message, description)
+      def request(url, message, description, &block)
         http = Net::HTTP.new(url.host, url.port)
         http.use_ssl = true
         http.verify_mode = OpenSSL::SSL::VERIFY_PEER
@@ -161,7 +173,7 @@ module Kitchen
         http.read_timeout = 120
         http.write_timeout = 120
         http.max_retries = 0
-        response = http.request(message)
+        response = http.request(message, &block)
         return response if response.is_a?(Net::HTTPSuccess)
 
         raise ActionFailed, "Cinc Boxes could not #{description} (HTTP #{response.code})"
