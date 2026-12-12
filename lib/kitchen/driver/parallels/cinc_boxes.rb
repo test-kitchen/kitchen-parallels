@@ -36,6 +36,10 @@ module Kitchen
         @version_path = "#{@box_path}/version/#{version}"
       end
 
+      def coordinates
+        [@origin.origin, @box, @version, "parallels", "arm64"]
+      end
+
       def release_key
         Digest::SHA256.hexdigest([@origin.origin, @box, @version].join("\0"))
       end
@@ -52,9 +56,8 @@ module Kitchen
         raise ActionFailed, "Cinc Boxes release #{@box} #{@version} must be a draft. Choose a new version for a published release."
       end
 
-      def publish(archive, active:, &progress)
-        checksum = Digest::SHA256.file(archive).hexdigest
-        return verify_release(checksum) if active
+      def publish(archive, active:, checksum:, &progress)
+        return verify_release(checksum, File.size(archive)) if active
 
         provider = "#{@version_path}/provider/parallels/arm64"
         request_json(Net::HTTP::Put, provider, "declare the Parallels variant",
@@ -75,7 +78,7 @@ module Kitchen
 
         progress.call("Upload accepted. Publishing Cinc Boxes release #{@box} #{@version}")
         request_json(Net::HTTP::Put, "#{@version_path}/release", "publish the release")
-        verify_release(checksum)
+        verify_release(checksum, File.size(archive))
       end
 
       private
@@ -111,7 +114,17 @@ module Kitchen
       end
       private_constant :UploadBody
 
-      def verify_release(checksum)
+      def verify_release(checksum, bytes)
+        if defined?(Box::Registry)
+          catalog = Box::Registry.new(@origin.origin).catalog(@box)
+          entry = catalog.find(name: @box, version: @version, provider: "parallels", architecture: "arm64")
+          unless entry["sha256"] == checksum && (!entry["bytes"] || entry["bytes"] == bytes)
+            raise ActionFailed, "Published Parallels archive differs from the verified export"
+          end
+          return check_download(entry.fetch("url"), "/api/v1/box/#{@box}", bytes)
+        end
+
+        # Older Core versions only expose the Vagrant metadata endpoint.
         path = "/api/v2/vagrant/#{@box}"
         metadata = request_json(Net::HTTP::Get, path, "read the published release", authenticate: false)
         release = Array(metadata["versions"]).find do |entry|
@@ -122,12 +135,21 @@ module Kitchen
         end
         raise ActionFailed, "Cinc Boxes did not expose the published Parallels variant and SHA-256" unless variant
 
-        download = secure_url(variant["url"])
+        check_download(variant["url"], path, bytes)
+      rescue UserError => e
+        raise ActionFailed, "Cannot resolve published Parallels box: #{e.message}"
+      end
+
+      def check_download(url, path, bytes)
+        download = secure_url(url)
         unless same_origin?(download)
           raise ActionFailed, "Cinc Boxes returned an archive URL outside the configured registry"
         end
 
-        request(download, Net::HTTP::Head.new(download.request_uri), "check the published archive")
+        response = request(download, Net::HTTP::Head.new(download.request_uri), "check the published archive")
+        unless response.code == "200" && (!response.content_length || response.content_length == bytes)
+          raise ActionFailed, "Unexpected published archive response"
+        end
         URI.join(@origin, path).to_s
       end
 

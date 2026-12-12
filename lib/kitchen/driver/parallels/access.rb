@@ -60,7 +60,7 @@ module Kitchen
         track_key = !state[:parallels_key_injected] || state.key?(:parallels_injected_keys)
         path = Box::SshBootstrap.install(instance_directory(state), runner: method(:command)) do |arguments|
           if track_key
-            record = record_injected_key(state, user, arguments)
+            record = export_keys.record_injected_key(state, user, arguments)
             # Bind installation to the home directory recorded for later export.
             checked_install = 'test "$(cd -P "$HOME" && pwd -P)" = "$1" || exit 1' + "\nshift\n" + arguments.fetch(1)
             arguments = ["-c", checked_install, arguments.fetch(2), record.fetch(:home), *arguments.drop(3)]

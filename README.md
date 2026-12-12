@@ -338,7 +338,7 @@ and recreate an instance when changing its network configuration.
 ## Package a stopped instance
 
 Shut down the guest without destroying the Kitchen instance, then run
-`kitchen package INSTANCE`. Kitchen writes `INSTANCE.box` in the project root
+`kitchen snapshot export INSTANCE` (`kitchen package INSTANCE` on older Core releases). Kitchen writes `INSTANCE.box` in the project root
 and leaves the source VM registered and stopped. Use the resulting file as
 `driver.box` in another instance. An existing output file is preserved.
 
@@ -405,7 +405,9 @@ Cinc Boxes makes published boxes available for download. Review the
 
 If the upload or release check fails, retry with the same destination, box and
 version to reuse the archive held in the instance directory. Keep the same
-verified instance for that retry. Use a new release version after verifying a
+verified instance for that retry. Kitchen checks the retained archive size and
+SHA-256 against the original export before contacting the registry. If the
+archive is missing or changed, choose a new release version. Use a new release version after verifying a
 new revision.
 
 Use the published box name and version with `driver.box_registry` pointing to

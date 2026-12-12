@@ -111,7 +111,7 @@ describe "Parallels boxes through the Kitchen CLI" do
       "KITCHEN_YAML" => File.join(@root, "kitchen.yml"),
     }
     output, status = Open3.capture2e(environment, RbConfig.ruby, "-I", File.expand_path("../lib", __dir__),
-      Gem.bin_path("test-kitchen", "kitchen"), action, chdir: @root)
+      ENV["TEST_KITCHEN_PATH"] ? File.expand_path("bin/kitchen", ENV["TEST_KITCHEN_PATH"]) : Gem.bin_path("test-kitchen", "kitchen"), action, chdir: @root)
     log = File.join(@root, ".kitchen", "logs", "default-guest.log")
     output += File.read(log) if !status.success? && File.file?(log)
     assert_equal success, status.success?, output
@@ -206,6 +206,35 @@ describe "Parallels boxes through the Kitchen CLI" do
         assert_empty requests
         assert_empty Dir.children(lease_dir)
       end
+    end
+  end
+
+  it "checks and imports an exact registry release through the same consumer" do
+    skip "Registry support requires newer Core" unless defined?(Kitchen::Box::Registry)
+
+    archive = box_archive(@root, "1.0.0")
+    routes = { "/verified.box" => archive }
+    serve_boxes(routes) do |origin, requests|
+      provider = { name: "parallels", architecture: Kitchen::Box::Catalog.host_architecture,
+                   checksum_type: "sha256", checksum: Digest::SHA256.hexdigest(archive),
+                   bytes: archive.bytesize, url: "#{origin}/verified.box" }
+      endpoint = "/api/v1/box/fixture/guest"
+      routes[endpoint] = JSON.generate(name: "fixture/guest", versions: [
+        { version: "1.0.0", status: "active", providers: [provider] }
+      ])
+      pin("1.0.0")
+      file = File.join(@root, "kitchen.yml")
+      config = YAML.load_file(file)
+      config["driver"].delete("box_manifest")
+      config["driver"]["box_registry"] = origin
+      File.write(file, YAML.dump(config))
+      kitchen("doctor")
+      assert_equal endpoint, requests.pop(true)
+      assert_empty requests
+      kitchen("create")
+      assert_equal ["1.0.0"], imports
+      assert_equal [endpoint, "/verified.box"], [requests.pop(true), requests.pop(true)]
+      kitchen("destroy")
     end
   end
 
