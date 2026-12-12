@@ -144,9 +144,30 @@ jobs:
           -e 'abort unless Kitchen::Box::Package.method_defined?(:publish)'
       - run: bundle exec rake test
 
+  publication-consumer:
+    runs-on: ubuntu-latest
+    env:
+      BUNDLE_WITHOUT: development:smoke
+      TEST_KITCHEN_PATH: ${{ github.workspace }}/kitchen-core
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: test-kitchen/test-kitchen
+          ref: 2de34d9b1847cba1a43deb4efc7065578343a2b4
+          path: kitchen-core
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '4.0'
+          bundler-cache: true
+      - run: bundle exec ruby -rkitchen/box/registry -e 'abort unless Kitchen::Box::Registry.method_defined?(:catalog)'
+      - run: bundle exec rake test TEST=spec/package_spec.rb
+      - run: bundle exec rake test TEST=spec/remote_box_spec.rb
+
   final:
     if: ${{ always() }}
-    needs: [lint-unit, smoke-config, portable, box-url, linked-clone-lifecycle, remote-box, shared-package]
+    needs: [lint-unit, smoke-config, portable, box-url, linked-clone-lifecycle, remote-box, shared-package, publication-consumer]
     runs-on: ubuntu-latest
     steps:
       - uses: test-kitchen/.github/.github/actions/require-ci@7a19782267ed87210a2d74995c4da64ddd517204

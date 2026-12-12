@@ -33,7 +33,8 @@ describe "kitchen-parallels package" do
       end
       with_cinc_registry(requests, on_upload: on_upload) do
         release = driver.publish(state)
-        assert_equal "https://boxes.example/api/v2/vagrant/local/test-box", release
+        endpoint = defined?(Kitchen::Box::Registry) ? "v1/box" : "v2/vagrant"
+        assert_equal "https://boxes.example/api/#{endpoint}/local/test-box", release
       end
       uuid = state.fetch(:parallels_uuid)
       assert_operator(calls.index(["stop", uuid]), :<, calls.index { |args| args.first == "clone" })
@@ -41,7 +42,7 @@ describe "kitchen-parallels package" do
       assert_equal "running", source.fetch("status")
       assert_empty Dir.glob("*.box", base: root)
       refute Kitchen::StateFile.new(root, "default-ubuntu").read.key?(:parallels_publish_restart)
-      assert_equal %w{POST POST PUT GET PUT PUT GET HEAD}, requests.map(&:method)
+      assert_equal %w{POST POST PUT GET PUT PUT GET GET}, requests.map(&:method)
       assert_match(%r{Upload accepted.*Publishing Cinc Boxes release local/test-box 1\.0\.0}, log.string)
     end
   end
@@ -87,6 +88,54 @@ describe "kitchen-parallels package" do
     end
   end
 
+  it "preserves the previous checkpoint when atomic replacement fails" do
+    with_package_vm do |driver, state, root, calls|
+      File.stub(:rename, ->(*) { raise Errno::ENOSPC }) do
+        assert_raises(Kitchen::ActionFailed) { driver.package(state) }
+      end
+      assert_equal state, Kitchen::StateFile.new(root, "default-ubuntu").read
+      refute(calls.any? { |args| args.first == "clone" })
+    end
+  end
+
+  it "retains the recovery record until staging removal succeeds" do
+    with_package_vm(cpu_type: "unknown") do |driver, state, root|
+      original = FileUtils.method(:remove_entry_secure)
+      fail_stage = lambda do |path, *args|
+        raise Errno::EACCES if File.basename(path).start_with?("kitchen-package-")
+
+        original.call(path, *args)
+      end
+      FileUtils.stub(:remove_entry_secure, fail_stage) do
+        assert_raises(Kitchen::ActionFailed) { driver.package(state) }
+      end
+      saved = Kitchen::StateFile.new(root, "default-ubuntu").read
+      assert_equal PACKAGE_CLONE_ID, saved.dig(:parallels_publish_clone, :uuid)
+      driver.destroy(saved)
+      assert_empty Dir.glob("#{root}/.kitchen/parallels-*/kitchen-package-*")
+    end
+  end
+
+  it "records local exports without injected credentials for recovery" do
+    with_package_vm(metadata: :still_registered) do |driver, state, root|
+      assert_raises(Kitchen::ActionFailed) { driver.package(state) }
+      saved = Kitchen::StateFile.new(root, "default-ubuntu").read
+      assert_equal PACKAGE_CLONE_ID, saved.dig(:parallels_publish_clone, :uuid)
+    end
+  end
+
+  %i{missing_state unknown_state}.each do |problem|
+    it "keeps an owned clone recoverable when cleanup receives #{problem}" do
+      with_package_vm(injected_key: true, scrub_failure: true, metadata: problem) do |driver, state, root, calls|
+        assert_raises(Kitchen::ActionFailed) { driver.package(state) }
+        refute(calls.any? { |args| %w{stop unregister}.include?(args.first) })
+        assert_equal 1, Dir.glob("#{root}/.kitchen/parallels-*/kitchen-package-*/*.pvm").size
+        driver.destroy(Kitchen::StateFile.new(root, "default-ubuntu").read)
+        assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
+      end
+    end
+  end
+
   it "retains the bundle when publishing cannot unregister its clone" do
     skip "Shared packaging is unavailable on this Kitchen version" unless defined?(Kitchen::Box::Package)
 
@@ -128,11 +177,68 @@ describe "kitchen-parallels package" do
         error = assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
         assert_match(/publish the release.*HTTP 503/, error.message)
         assert_equal 1, Dir.glob(".kitchen/parallels-*/publish-*.box", base: root).size
-        assert_match(%r{/api/v2/vagrant/local/test-box\z}, driver.publish(state))
+        assert_match(%r{/api/(?:v1/box|v2/vagrant)/local/test-box\z}, driver.publish(state))
       end
       assert_equal(1, calls.count { |args| args.first == "clone" })
       assert_empty Dir.glob(".kitchen/parallels-*/publish-*.box", base: root)
-      assert_equal %w{POST POST PUT GET PUT PUT POST POST GET HEAD}, requests.map(&:method)
+      assert_equal %w{POST POST PUT GET PUT PUT POST POST GET GET}, requests.map(&:method)
+    end
+  end
+
+  it "retains the archive if the consumer downloads different bytes" do
+    skip unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(publishing: true) do |driver, state, root|
+      with_cinc_registry([], corrupt: true) do
+        assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
+      end
+      assert_equal 1, Dir.glob("#{root}/.kitchen/parallels-*/publish-*.box").size
+    end
+  end
+
+  it "withholds success when the consumer cannot resolve the published box" do
+    skip unless defined?(Kitchen::Box::Registry)
+
+    with_package_vm(publishing: true) do |driver, state, root|
+      with_cinc_registry([], wrong_name: true) do
+        assert_raises(Kitchen::ActionFailed) { driver.publish(state) }
+      end
+      assert_equal 1, Dir.glob("#{root}/.kitchen/parallels-*/publish-*.box").size
+    end
+  end
+
+  it "reconciles an active release after retained archive cleanup fails" do
+    skip unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(publishing: true) do |driver, state, root, calls|
+      unlink = File.method(:unlink)
+      blocked = lambda do |*paths|
+        raise Errno::EACCES if File.basename(paths.first).start_with?("publish-")
+
+        unlink.call(*paths)
+      end
+      with_cinc_registry([]) do
+        File.stub(:unlink, blocked) { assert_raises(Kitchen::ActionFailed) { driver.publish(state) } }
+        assert_match(%r{/local/test-box\z}, driver.publish(state))
+      end
+      assert_empty Dir.glob("#{root}/.kitchen/parallels-*/publish-*.box")
+      assert_equal 1, (calls.count { |args| args.first == "clone" })
+    end
+  end
+
+  it "rejects a replaced retry archive before any registry contact" do
+    skip unless defined?(Kitchen::Box::Package)
+
+    with_package_vm(publishing: true) do |driver, state, root|
+      with_cinc_registry([], reject_upload: true) { assert_raises(Kitchen::ActionFailed) { driver.publish(state) } }
+      archive = Dir.glob("#{root}/.kitchen/parallels-*/publish-*.box").fetch(0)
+      File.binwrite(archive, "changed")
+      requests = []
+      with_cinc_registry(requests) { assert_raises(Kitchen::ActionFailed) { driver.publish(state) } }
+      assert_empty requests
+      File.unlink(archive)
+      with_cinc_registry(requests) { assert_raises(Kitchen::ActionFailed) { driver.publish(state) } }
+      assert_empty requests
     end
   end
 
@@ -168,7 +274,7 @@ describe "kitchen-parallels package" do
   it "refuses to export an instance with Kitchen-injected SSH access" do
     Dir.mktmpdir do |root|
       driver = Kitchen::Driver::Parallels.new(kitchen_root: root)
-      driver.finalize_config!(Struct.new(:name, :logger).new("default-ubuntu", Logger.new(File::NULL)))
+      driver.finalize_config!(Struct.new(:name, :logger, :state_path).new("default-ubuntu", Logger.new(File::NULL), File.join(root, ".kitchen/default-ubuntu.yml")))
       error = assert_raises(Kitchen::ActionFailed) do
         uuid = SecureRandom.uuid
         driver.package(parallels_token: uuid, parallels_uuid: uuid, parallels_generated_key: true)
@@ -192,7 +298,7 @@ describe "kitchen-parallels package" do
       end
       assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
       refute(calls.any? { |command, id| %w{delete unregister stop start set}.include?(command) && id == state[:parallels_uuid] })
-      assert_empty Dir.glob(".parallels-package-*", base: root)
+      assert_empty Dir.glob(".kitchen/parallels-*/kitchen-package-*", base: root)
     end
   end
 
@@ -250,6 +356,21 @@ describe "kitchen-parallels package" do
     end
   end
 
+  it "publishes privately when the VM directory is on another volume" do
+    with_package_vm(cpu_type: "unknown") do |driver, state, root|
+      link = File.method(:link)
+      crossing = lambda do |from, to|
+        raise Errno::EXDEV if from.include?(".kitchen/") && File.dirname(to) == root
+
+        link.call(from, to)
+      end
+      File.stub(:link, crossing) do
+        assert_equal 0o600, File.stat(driver.package(state)).mode & 0o777
+        assert_empty Dir.glob("#{root}/.kitchen-package-*.partial")
+      end
+    end
+  end
+
   it "keeps legacy publication when Parallels CPU metadata has no confirmed architecture mapping" do
     with_package_vm(cpu_type: "unknown") do |driver, state, _, _|
       output = driver.package(state)
@@ -257,6 +378,22 @@ describe "kitchen-parallels package" do
         box = Kitchen::Box::LocalArchive.new(output, provider: "parallels")
         assert_equal({ "provider" => "parallels" }, box.extract(destination) { |*args| assert system(*args) })
       end
+    end
+  end
+
+  it "rechecks source provenance after tar and withholds legacy publication on change" do
+    with_package_vm(cpu_type: "unknown") do |driver, state, root, calls|
+      state_file = Kitchen::StateFile.new(root, "default-ubuntu")
+      archive = lambda do |*args|
+        assert system(*args)
+        state_file.write(state.merge(parallels_package_source_sha256: "b" * 64))
+      end
+      driver.stub(:command, archive) do
+        assert_match(/package source provenance/, assert_raises(Kitchen::ActionFailed) { driver.package(state) }.message)
+      end
+      assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
+      refute_path_exists File.join(root, "default-ubuntu.box")
+      assert_empty Dir.glob(".*-package-*", base: root)
     end
   end
 
@@ -298,7 +435,7 @@ describe "kitchen-parallels package" do
       assert_match(/missing config.pvs/, assert_raises(Kitchen::ActionFailed) { driver.package(state) }.message)
       assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
       refute_path_exists File.join(root, "default-ubuntu.box")
-      assert_empty Dir.glob(".parallels-package-*", base: root)
+      assert_empty Dir.glob(".kitchen/parallels-*/kitchen-package-*", base: root)
     end
   end
 
@@ -324,7 +461,7 @@ describe "kitchen-parallels package" do
       assert_match(/Clone failed/, assert_raises(Kitchen::ActionFailed) { driver.package(state) }.message)
       assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
       refute_path_exists File.join(root, "default-ubuntu.box")
-      assert_empty Dir.glob(".parallels-package-*", base: root)
+      assert_empty Dir.glob(".kitchen/parallels-*/kitchen-package-*", base: root)
     end
   end
 
@@ -343,7 +480,7 @@ describe "kitchen-parallels package" do
       with_package_vm(metadata: metadata) do |driver, state, root, calls|
         assert_match(/Staging retained/, assert_raises(Kitchen::ActionFailed) { driver.package(state) }.message)
         refute(calls.any? { |command, _| command == "unregister" })
-        assert_equal 1, Dir.glob(File.join(root, ".parallels-package-*", "*.pvm", "config.pvs")).size
+        assert_equal 1, Dir.glob(File.join(root, ".kitchen/parallels-*/kitchen-package-*", "*.pvm", "config.pvs")).size
         refute_path_exists File.join(root, "default-ubuntu.box")
       end
     end
@@ -368,7 +505,7 @@ describe "kitchen-parallels package" do
     with_package_vm(metadata: :still_registered) do |driver, state, root, calls|
       assert_match(/Staging retained/, assert_raises(Kitchen::ActionFailed) { driver.package(state) }.message)
       assert_includes calls, ["unregister", PACKAGE_CLONE_ID]
-      assert_equal 1, Dir.glob(File.join(root, ".parallels-package-*", "*.pvm", "config.pvs")).size
+      assert_equal 1, Dir.glob(File.join(root, ".kitchen/parallels-*/kitchen-package-*", "*.pvm", "config.pvs")).size
       refute_path_exists File.join(root, "default-ubuntu.box")
     end
   end
@@ -470,6 +607,10 @@ describe "kitchen-parallels package" do
             if optical_image
               info["Hardware"]["cdrom0"] = { "image" => optical_image, "state" => "disconnected" }
             end
+            if %i{missing_state unknown_state}.include?(metadata) && calls.any? { |call| call.first == "exec" }
+              metadata == :missing_state ? info.delete("State") : info["State"] = "unknown"
+              metadata = nil
+            end
             JSON.generate([info])
           else
             return JSON.generate([source, nil]) if clone && metadata == :invalid_list
@@ -528,6 +669,8 @@ describe "kitchen-parallels package" do
           ensure
             File.chmod(0o700, ssh_directory) if inaccessible_ssh
           end
+        when "delete"
+          assert_equal token, args[1]
         when "unregister"
           clone = nil unless metadata == :still_registered
         else
@@ -548,8 +691,9 @@ describe "kitchen-parallels package" do
     "#{bin}:#{ENV.fetch("PATH")}"
   end
 
-  def with_cinc_registry(requests, reject_upload: false, on_upload: nil, lose_release_response: false, deny_access: false)
+  def with_cinc_registry(requests, reject_upload: false, on_upload: nil, lose_release_response: false, deny_access: false, wrong_name: false, corrupt: false)
     active = false
+    archive_data = nil
     checksum = nil
     origin = "https://boxes.example"
     token = "disposable-test-token"
@@ -574,18 +718,21 @@ describe "kitchen-parallels package" do
                registry.assert_nil request["Authorization"]
                uploaded = StringIO.new
                IO.copy_stream(request.body_stream, uploaded)
-               registry.assert_equal checksum, Digest::SHA256.hexdigest(uploaded.string)
+               archive_data = uploaded.string
+               registry.assert_equal checksum, Digest::SHA256.hexdigest(archive_data)
                {}
              when "/api/v2/box/local/test-box/version/1.0.0/release"
                active = true
                {}
-             when "/api/v2/vagrant/local/test-box"
-               registry.assert_nil request["Authorization"]
-               { versions: [{ version: "1.0.0", status: "active",
-                              providers: [{ name: "parallels", architecture: "arm64", checksum_type: "sha256",
-                                            checksum: checksum, url: "#{origin}/artifacts/#{checksum}.box" }] }] }
-             else
+             when "/api/v2/boxes", "/artifacts/#{checksum}.box"
                {}
+             when "/api/v2/vagrant/local/test-box", "/api/v1/box/local/test-box"
+               registry.assert_nil request["Authorization"]
+               { name: wrong_name ? "wrong/box" : "local/test-box", versions: [{ version: "1.0.0", status: "active",
+                                                                                 providers: [{ name: "parallels", architecture: "arm64", checksum_type: "sha256",
+                                                                                               checksum: checksum, url: "#{origin}/artifacts/#{checksum}.box" }] }] }
+             else
+               registry.flunk "Unexpected registry path #{request.path}"
              end
       if request.path.start_with?("/api/v2/box")
         registry.assert_equal "Bearer #{token}", request["Authorization"]
@@ -602,10 +749,26 @@ describe "kitchen-parallels package" do
       response
     end
     client = Struct.new(:use_ssl, :verify_mode, :open_timeout, :read_timeout, :write_timeout, :max_retries).new
-    client.define_singleton_method(:request) do |request|
+    client.define_singleton_method(:request) do |request, &block|
       registry.assert use_ssl
       registry.assert_equal OpenSSL::SSL::VERIFY_PEER, verify_mode
-      response_for.call(request)
+      response = response_for.call(request)
+      if block
+        response.define_singleton_method(:read_body) { |&writer| writer.call(corrupt ? "broken" : archive_data) }
+        block.call(response)
+      end
+      response
+    end
+    client.define_singleton_method(:use_ssl?) { use_ssl }
+    client.define_singleton_method(:request_get) do |path, headers, &block|
+      response = response_for.call(Net::HTTP::Get.new(path, headers))
+      payload = if path.start_with?("/artifacts/")
+                  corrupt ? "broken" : archive_data
+                else
+                  response.body
+                end
+      response.define_singleton_method(:read_body) { |&writer| writer.call(payload) }
+      block.call(response)
     end
     previous = ENV["KITCHEN_CINC_BOXES_TOKEN"]
     ENV["KITCHEN_CINC_BOXES_TOKEN"] = token

@@ -6,6 +6,8 @@ require "net/http" unless defined?(Net::HTTP)
 require "openssl" unless defined?(OpenSSL)
 require "uri" unless defined?(URI)
 
+require_relative "upload_body"
+
 module Kitchen
   module Driver
     class CincBoxes
@@ -36,6 +38,10 @@ module Kitchen
         @version_path = "#{@box_path}/version/#{version}"
       end
 
+      def coordinates
+        [@origin.origin, @box, @version, "parallels", "arm64"]
+      end
+
       def release_key
         Digest::SHA256.hexdigest([@origin.origin, @box, @version].join("\0"))
       end
@@ -52,9 +58,8 @@ module Kitchen
         raise ActionFailed, "Cinc Boxes release #{@box} #{@version} must be a draft. Choose a new version for a published release."
       end
 
-      def publish(archive, active:, &progress)
-        checksum = Digest::SHA256.file(archive).hexdigest
-        return verify_release(checksum) if active
+      def publish(archive, active:, checksum:, &progress)
+        return verify_release(checksum, File.size(archive)) if active
 
         provider = "#{@version_path}/provider/parallels/arm64"
         request_json(Net::HTTP::Put, provider, "declare the Parallels variant",
@@ -75,43 +80,15 @@ module Kitchen
 
         progress.call("Upload accepted. Publishing Cinc Boxes release #{@box} #{@version}")
         request_json(Net::HTTP::Put, "#{@version_path}/release", "publish the release")
-        verify_release(checksum)
+        verify_release(checksum, File.size(archive))
       end
 
-      private
-
-      # Net::HTTP reads the body stream incrementally rather than buffering the box.
-      class UploadBody
-        MIB = 1024 * 1024
-
-        def self.size_label(bytes)
-          bytes < MIB ? "#{bytes} bytes" : "#{bytes / MIB} MiB"
+      def verify_release(checksum, bytes)
+        if defined?(Box::Registry)
+          return verify_consumer(checksum, bytes)
         end
 
-        def initialize(file, &progress)
-          @file = file
-          @progress = progress
-          @size = file.size
-          @interval = [@size / 4, 64 * MIB].max
-          @next_report = @interval
-          @read_bytes = 0
-        end
-
-        def read(*arguments)
-          data = @file.read(*arguments)
-          return unless data
-
-          @read_bytes += data.bytesize
-          if @read_bytes >= @next_report && @read_bytes < @size
-            @progress.call("Streamed #{self.class.size_label(@read_bytes)} of #{self.class.size_label(@size)}")
-            @next_report = (@read_bytes / @interval + 1) * @interval
-          end
-          data
-        end
-      end
-      private_constant :UploadBody
-
-      def verify_release(checksum)
+        # Older Core versions only expose the Vagrant metadata endpoint.
         path = "/api/v2/vagrant/#{@box}"
         metadata = request_json(Net::HTTP::Get, path, "read the published release", authenticate: false)
         release = Array(metadata["versions"]).find do |entry|
@@ -122,12 +99,53 @@ module Kitchen
         end
         raise ActionFailed, "Cinc Boxes did not expose the published Parallels variant and SHA-256" unless variant
 
-        download = secure_url(variant["url"])
+        check_download(variant["url"], path, bytes, checksum)
+      rescue UserError => e
+        raise ActionFailed, "Cannot resolve published Parallels box: #{e.message}"
+      end
+
+      private
+
+      def verify_consumer(checksum, bytes)
+        catalog = Box::Registry.new(@origin.origin).catalog(@box)
+        entry = catalog.find(name: @box, version: @version, provider: "parallels", architecture: "arm64")
+        unless entry["sha256"] == checksum && (!entry["bytes"] || entry["bytes"] == bytes)
+          raise ActionFailed, "Published Parallels archive differs from the verified export"
+        end
+        unless same_origin?(secure_url(entry.fetch("url")))
+          raise ActionFailed, "Cinc Boxes returned an archive URL outside the configured registry"
+        end
+
+        Dir.mktmpdir("kitchen-release-") do |directory|
+          catalog.stage_verified_archive(entry.merge("bytes" => bytes), File.join(directory, "release.box"),
+            mismatch: "Downloaded Parallels box differs from the verified export")
+        end
+        URI.join(@origin, "/api/v1/box/#{@box}").to_s
+      end
+
+      def check_download(url, path, bytes, checksum)
+        download = secure_url(url)
         unless same_origin?(download)
           raise ActionFailed, "Cinc Boxes returned an archive URL outside the configured registry"
         end
 
-        request(download, Net::HTTP::Head.new(download.request_uri), "check the published archive")
+        digest = Digest::SHA256.new
+        remaining = bytes
+        get = Net::HTTP::Get.new(download.request_uri, "Accept-Encoding" => "identity")
+        request(download, get, "download the published archive") do |response|
+          raise ActionFailed, "Unexpected published archive response" unless response.code == "200"
+
+          response.read_body do |chunk|
+            remaining -= chunk.bytesize
+            raise ActionFailed, "Oversized Parallels archive" if remaining < 0
+
+            digest.update(chunk)
+          end
+        end
+        unless remaining == 0 && digest.hexdigest == checksum
+          raise ActionFailed, "Downloaded Parallels box differs from the verified export"
+        end
+
         URI.join(@origin, path).to_s
       end
 
@@ -147,7 +165,7 @@ module Kitchen
         raise ActionFailed, "Cinc Boxes returned invalid JSON while attempting to #{description}"
       end
 
-      def request(url, message, description)
+      def request(url, message, description, &block)
         http = Net::HTTP.new(url.host, url.port)
         http.use_ssl = true
         http.verify_mode = OpenSSL::SSL::VERIFY_PEER
@@ -155,7 +173,7 @@ module Kitchen
         http.read_timeout = 120
         http.write_timeout = 120
         http.max_retries = 0
-        response = http.request(message)
+        response = http.request(message, &block)
         return response if response.is_a?(Net::HTTPSuccess)
 
         raise ActionFailed, "Cinc Boxes could not #{description} (HTTP #{response.code})"

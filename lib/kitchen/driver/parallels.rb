@@ -14,7 +14,6 @@ require "shellwords" unless defined?(Shellwords)
 require "time" unless defined?(Time.zone_offset)
 require "tmpdir" unless defined?(Dir.mktmpdir)
 require_relative "parallels/access"
-require_relative "parallels/export_ssh"
 require_relative "parallels/guest_ipv4"
 require_relative "parallels/package"
 require_relative "parallels/publish"
@@ -58,7 +57,6 @@ module Kitchen
 
       include ParallelsNetwork
       include ParallelsAccess
-      include ParallelsExportSsh
       include ParallelsGuestIPv4
       include ParallelsPackage
       include ParallelsPublish
@@ -74,22 +72,8 @@ module Kitchen
         self
       end
 
-      def with_instance_lifecycle
-        directory = File.dirname(instance.state_path)
-        FileUtils.mkdir_p(directory)
-        lock_path = File.join(File.realpath(directory), "#{File.basename(instance.state_path)}.parallels.lock")
-        held_locks = Thread.current.thread_variable_get(:kitchen_parallels_locks) || []
-        if held_locks.include?(lock_path)
-          raise ActionFailed, "Cannot run a nested Parallels lifecycle transition for #{instance.name}"
-        end
-
-        Thread.current.thread_variable_set(:kitchen_parallels_locks, held_locks)
-        held_locks.push(lock_path)
-        begin
-          with_lifecycle_lock(lock_path) { yield }
-        ensure
-          held_locks.delete(lock_path)
-        end
+      def with_instance_lifecycle(&block)
+        export_store.with_instance_lifecycle(&block)
       end
 
       def create(state)
@@ -134,7 +118,7 @@ module Kitchen
         raise ActionFailed, linked_clone_core_error if state[:parallels_snapshot] && !lifecycle_hook_available?
         return unless state[:parallels_token]
 
-        recover_publish_clone(state, state[:parallels_publish_clone]) if state[:parallels_publish_clone]
+        export_clone.recover_publish_clone(state, state[:parallels_publish_clone]) if state[:parallels_publish_clone]
         remove_port_forward(state)
         vm = find_vm(state)
         if vm
@@ -221,17 +205,6 @@ module Kitchen
       def linked_clone_core_error
         "Parallels linked clones require Test Kitchen with Driver::Base#with_instance_lifecycle. " \
           "Use a hook-enabled Test Kitchen to create or destroy the linked clone."
-      end
-
-      def with_lifecycle_lock(lock_path)
-        # Waiters must keep using the same inode after destroy removes state.
-        File.open(lock_path, File::RDWR | File::CREAT | File::NOFOLLOW, 0o600) do |lock|
-          raise ActionFailed, "Cannot lock Parallels instance #{instance.name}" unless lock.flock(File::LOCK_EX)
-
-          yield
-        end
-      rescue Errno::ELOOP => e
-        raise ActionFailed, "Cannot lock Parallels instance #{instance.name}: #{e.message}"
       end
 
       def require_stopped_restore_vm(state)
@@ -326,6 +299,8 @@ module Kitchen
         box = config[:box]
         case box
         when Hash
+          return validate_catalog_box("parallels") if respond_to?(:validate_catalog_box, true)
+
           manifest = config[:box_manifest] || ENV[Box::Catalog::ENV_KEY]
           manifest = File.expand_path(manifest, config[:kitchen_root]) unless manifest.to_s.empty?
           catalog = Box::Catalog.new(manifest)
@@ -414,7 +389,7 @@ module Kitchen
       end
 
       def checkpoint(state)
-        instance_state_file.write(state)
+        export_store.checkpoint(state)
       end
 
       def instance_state_file
