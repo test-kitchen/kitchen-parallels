@@ -32,7 +32,10 @@ module Kitchen
           end
           yield bundle, stage, clone
         ensure
-          FileUtils.remove_entry_secure(stage) if @removable
+          if @removable
+            FileUtils.remove_entry_secure(stage)
+            clear_publish_record(:parallels_publish_clone)
+          end
         end
 
         def record_publish_clone(state, name)
@@ -116,7 +119,6 @@ module Kitchen
           begin
             unregister_package_clone(source_uuid, name, bundle, clone_uuid)
             @removable = true
-            clear_publish_record(:parallels_publish_clone)
           rescue ActionFailed, SystemCallError, ArgumentError => e
             raise ActionFailed, "Could not clean up the Parallels package clone #{name}. " \
               "Staging retained at #{File.dirname(bundle)}: #{e.message}"
@@ -128,6 +130,7 @@ module Kitchen
           if clone_uuid && current != clone_uuid
             raise ActionFailed, "The package clone registration changed"
           end
+
           clone_uuid = current
           return unless clone_uuid
 

@@ -70,7 +70,6 @@ module Kitchen
         SH
         private_constant :REMOVE_KEY
 
-
         def recorded_export_keys(state, persisted)
           records = persisted[:parallels_injected_keys]
           known = state[:parallels_key_injected] == persisted[:parallels_key_injected] &&

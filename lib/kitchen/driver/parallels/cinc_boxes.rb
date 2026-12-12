@@ -6,6 +6,8 @@ require "net/http" unless defined?(Net::HTTP)
 require "openssl" unless defined?(OpenSSL)
 require "uri" unless defined?(URI)
 
+require_relative "upload_body"
+
 module Kitchen
   module Driver
     class CincBoxes
@@ -81,47 +83,9 @@ module Kitchen
         verify_release(checksum, File.size(archive))
       end
 
-      private
-
-      # Net::HTTP reads the body stream incrementally rather than buffering the box.
-      class UploadBody
-        MIB = 1024 * 1024
-
-        def self.size_label(bytes)
-          bytes < MIB ? "#{bytes} bytes" : "#{bytes / MIB} MiB"
-        end
-
-        def initialize(file, &progress)
-          @file = file
-          @progress = progress
-          @size = file.size
-          @interval = [@size / 4, 64 * MIB].max
-          @next_report = @interval
-          @read_bytes = 0
-        end
-
-        def read(*arguments)
-          data = @file.read(*arguments)
-          return unless data
-
-          @read_bytes += data.bytesize
-          if @read_bytes >= @next_report && @read_bytes < @size
-            @progress.call("Streamed #{self.class.size_label(@read_bytes)} of #{self.class.size_label(@size)}")
-            @next_report = (@read_bytes / @interval + 1) * @interval
-          end
-          data
-        end
-      end
-      private_constant :UploadBody
-
       def verify_release(checksum, bytes)
         if defined?(Box::Registry)
-          catalog = Box::Registry.new(@origin.origin).catalog(@box)
-          entry = catalog.find(name: @box, version: @version, provider: "parallels", architecture: "arm64")
-          unless entry["sha256"] == checksum && (!entry["bytes"] || entry["bytes"] == bytes)
-            raise ActionFailed, "Published Parallels archive differs from the verified export"
-          end
-          return check_download(entry.fetch("url"), "/api/v1/box/#{@box}", bytes)
+          return verify_consumer(checksum, bytes)
         end
 
         # Older Core versions only expose the Vagrant metadata endpoint.
@@ -140,6 +104,25 @@ module Kitchen
         raise ActionFailed, "Cannot resolve published Parallels box: #{e.message}"
       end
 
+      private
+
+      def verify_consumer(checksum, bytes)
+        catalog = Box::Registry.new(@origin.origin).catalog(@box)
+        entry = catalog.find(name: @box, version: @version, provider: "parallels", architecture: "arm64")
+        unless entry["sha256"] == checksum && (!entry["bytes"] || entry["bytes"] == bytes)
+          raise ActionFailed, "Published Parallels archive differs from the verified export"
+        end
+        unless same_origin?(secure_url(entry.fetch("url")))
+          raise ActionFailed, "Cinc Boxes returned an archive URL outside the configured registry"
+        end
+
+        Dir.mktmpdir("kitchen-release-") do |directory|
+          catalog.stage_verified_archive(entry.merge("bytes" => bytes), File.join(directory, "release.box"),
+            mismatch: "Downloaded Parallels box differs from the verified export")
+        end
+        URI.join(@origin, "/api/v1/box/#{@box}").to_s
+      end
+
       def check_download(url, path, bytes)
         download = secure_url(url)
         unless same_origin?(download)
@@ -150,6 +133,7 @@ module Kitchen
         unless response.code == "200" && (!response.content_length || response.content_length == bytes)
           raise ActionFailed, "Unexpected published archive response"
         end
+
         URI.join(@origin, path).to_s
       end
 

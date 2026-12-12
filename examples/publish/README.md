@@ -49,3 +49,27 @@ at the resulting `publish-ubuntu-arm64.box`. Unset `KITCHEN_DEMO_SOURCE_SHA256`
 and repeat the create and exec commands above.
 
 Run `kitchen destroy publish-ubuntu-arm64` in each project after checking it.
+
+## Joint acceptance with Core
+
+Use one reviewed pair of Core and driver commits for the whole run. Record the
+SHAs, source digest, VM inventory and Shared NAT rules before starting. Use
+a disposable registry and independent fresh projects for each consumer.
+
+For the generated-key case set driver.insert_key to true in the source, remove
+the transport ssh_key setting and provision a disposable operator public key
+alongside Kitchen's key. Keep the operator private key outside the guest.
+Configure a failing local post_verify hook in the source suite. After the
+marker check passes and the hook fails, run standalone kitchen publish and
+confirm it refuses before any clone, archive or registry request. Check the
+source marker over SSH. Remove the hook and run kitchen verify again.
+
+Exercise a rejected upload and retry the same version, comparing the retained
+archive digest with the published digest. Run the registry and local consumer
+checks above with the operator key and key insertion disabled. Confirm that the
+original generated key still works on the source and fails on each copy.
+Use a separate unused version and project for kitchen build and confirm its
+source disappears after successful publication. Destroy all owned guests,
+compare the VM inventory, forwarding rules and source digest with the baseline,
+and share one sanitised record of outcomes with Core #2219 and driver #55.
+Omit tokens, signed URLs, private keys and raw state files.

@@ -220,7 +220,7 @@ describe "Parallels boxes through the Kitchen CLI" do
                    bytes: archive.bytesize, url: "#{origin}/verified.box" }
       endpoint = "/api/v1/box/fixture/guest"
       routes[endpoint] = JSON.generate(name: "fixture/guest", versions: [
-        { version: "1.0.0", status: "active", providers: [provider] }
+        { version: "1.0.0", status: "active", providers: [provider] },
       ])
       pin("1.0.0")
       file = File.join(@root, "kitchen.yml")

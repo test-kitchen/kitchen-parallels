@@ -11,12 +11,15 @@ module Kitchen
         end
 
         def publish_shared_package(output, bundle)
-          package = Box::Package.new(output, provider: "parallels", architecture: "arm64")
+          staged = File.join(File.dirname(bundle), "package.box")
+          package = Box::Package.new(staged, provider: "parallels", architecture: "arm64")
           package.publish(runner: @runner, before_publish: @verify) do |payload|
             name = File.basename(bundle)
             File.rename(bundle, File.join(payload, name))
             [name]
           end
+          @verify.call
+          File.link(staged, output)
         end
 
         def publish_legacy_package(output, bundle, stage)

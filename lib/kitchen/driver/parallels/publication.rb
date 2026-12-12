@@ -26,8 +26,15 @@ module Kitchen
         if files.any? { |name| name != File.basename(@archive) } || (pending && pending.slice(*@identity.keys) != @identity)
           raise ActionFailed, "This release has a pending archive from a different verification. Set a new publish version."
         end
+
+        if pending && pending[:released] && files.empty?
+          release = @registry.verify_release(pending.fetch(:sha256), pending.fetch(:bytes))
+          save(records - [pending])
+          return release
+        end
+
         if pending
-          raise ActionFailed, "Retained archive changed" unless pending == fingerprint
+          raise ActionFailed, "Retained archive changed" unless pending.except(:released) == fingerprint
         elsif !files.empty?
           raise ActionFailed, "Unrecorded publication archive. Choose a new version."
         end
@@ -40,8 +47,10 @@ module Kitchen
           save(records)
         end
         release = @registry.publish(@archive, active: status == "active", checksum: pending.fetch(:sha256), &progress)
-        save(records - [pending])
+        pending[:released] = true
+        save(records)
         File.unlink(@archive)
+        save(records - [pending])
         release
       rescue SystemCallError => e
         raise ActionFailed, "Cannot access publication archive: #{e.message}"

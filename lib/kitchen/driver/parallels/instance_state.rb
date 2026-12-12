@@ -53,7 +53,7 @@ module Kitchen
             pending = StateFile.new(root, @instance.name)
             pending.write(state)
             File.chmod(0o600, pending.path)
-            File.open(pending.path, "rb") { |io| io.fsync }
+            File.open(pending.path, "rb", &:fsync)
             File.rename(pending.path, file.path)
           end
         end
