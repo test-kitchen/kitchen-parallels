@@ -1,7 +1,7 @@
 # Copyright 2026 Dan Webb
 # SPDX-License-Identifier: Apache-2.0
 
-require "tempfile"
+require "tempfile" unless defined?(Tempfile)
 
 module Kitchen
   module Driver
